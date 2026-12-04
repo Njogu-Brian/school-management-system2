@@ -20,6 +20,7 @@
           <option value="" @selected(($app ?? '')==='')>All</option>
           <option value="users" @selected(($app ?? '')==='users')>Users</option>
           <option value="admin" @selected(($app ?? '')==='admin')>Admin</option>
+          <option value="edulynk" @selected(($app ?? '')==='edulynk')>Edulynk</option>
         </select>
       </div>
       <div class="col-md-2">

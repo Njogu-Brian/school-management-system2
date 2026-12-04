@@ -1,7 +1,7 @@
 import { useInfiniteNotifications, useAcknowledgeNotification, useMarkNotificationRead } from '@erp/core';
 import { AcademicScreenHeader, Button, EmptyState, FinanceFieldSection, ScreenContainer, useTheme } from '@erp/ui';
 import type { StackScreenProps } from '@react-navigation/stack';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { DashboardStackParamList } from '../../../navigation/dashboardStackTypes';
 import { navigateDashboardBack } from '../../../navigation/navigateWorkspace';
@@ -18,11 +18,20 @@ export const NotificationDetailScreen: React.FC<Props> = ({ navigation, route })
   const listQuery = useInfiniteNotifications();
   const markRead = useMarkNotificationRead();
   const acknowledge = useAcknowledgeNotification();
+  const markedReadId = useRef<string | null>(null);
 
   const notification = useMemo(
     () => listQuery.data?.pages.flatMap((p) => p.items).find((n) => n.id === notificationId),
     [listQuery.data, notificationId],
   );
+
+  // Mark read in an effect — never during render (mutate invalidates the list and loops).
+  useEffect(() => {
+    if (!notification || notification.is_read) return;
+    if (markedReadId.current === notification.id) return;
+    markedReadId.current = notification.id;
+    markRead.mutate(notification.id);
+  }, [notification, markRead]);
 
   if (listQuery.isLoading) {
     return (
@@ -47,10 +56,6 @@ export const NotificationDetailScreen: React.FC<Props> = ({ navigation, route })
         </View>
       </ScreenContainer>
     );
-  }
-
-  if (!notification.is_read) {
-    void markRead.mutate(notification.id);
   }
 
   return (

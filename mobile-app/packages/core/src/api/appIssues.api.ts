@@ -1,5 +1,8 @@
 import type { ApiResponse } from '../types/api';
+import type { AppCrashAppName } from '../monitoring/appCrashReporter';
 import { apiClient } from './client';
+
+export type AppIssueAppName = AppCrashAppName;
 
 export interface AppClientIssueRow {
   id: number;
@@ -27,7 +30,7 @@ export interface AppClientIssuesPayload {
 
 export const appIssuesApi = {
   report(payload: {
-    app?: 'users' | 'admin' | 'combined';
+    app?: AppIssueAppName | 'combined';
     platform?: string;
     app_version?: string;
     role?: string;
@@ -35,12 +38,12 @@ export const appIssuesApi = {
     stack?: string;
     component_stack?: string;
     extra?: Record<string, unknown>;
-  }): Promise<ApiResponse<{ id: number }>> {
+  }): Promise<ApiResponse<{ id: number | null; deduped?: boolean }>> {
     return apiClient.post('/app-issues', payload);
   },
 
   list(params?: {
-    app?: 'users' | 'admin' | 'combined';
+    app?: AppIssueAppName;
     page?: number;
     per_page?: number;
   }): Promise<ApiResponse<AppClientIssuesPayload>> {

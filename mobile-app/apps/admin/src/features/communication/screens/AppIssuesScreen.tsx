@@ -18,7 +18,7 @@ type Props = StackScreenProps<CommunicationStackParamList, 'AppIssues'>;
 
 export const AppIssuesScreen: React.FC<Props> = ({ navigation }) => {
   const { palette, spacing, typography, colors } = useTheme();
-  const [app, setApp] = useState<'users' | 'admin' | undefined>(undefined);
+  const [app, setApp] = useState<'users' | 'admin' | 'edulynk' | undefined>(undefined);
 
   const query = useQuery({
     queryKey: ['admin', 'app-issues', app],
@@ -49,6 +49,7 @@ export const AppIssuesScreen: React.FC<Props> = ({ navigation }) => {
               <FilterChip label="All" active={app == null} onPress={() => setApp(undefined)} />
               <FilterChip label="Users app" active={app === 'users'} onPress={() => setApp('users')} />
               <FilterChip label="Admin app" active={app === 'admin'} onPress={() => setApp('admin')} />
+              <FilterChip label="Edulynk" active={app === 'edulynk'} onPress={() => setApp('edulynk')} />
             </FilterChipRow>
             <View style={{ height: spacing.md }} />
           </View>

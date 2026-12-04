@@ -1,5 +1,5 @@
 import React from 'react';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 import type { AppIconName } from './names';
 
 /**
@@ -674,5 +674,6 @@ const DRAW: Record<AppIconName, () => React.ReactNode> = {
 };
 
 export function SheetIcon({ name, size }: { name: AppIconName; size: number }) {
-  return <Frame size={size}>{DRAW[name]()}</Frame>;
+  const draw = DRAW[name] ?? DRAW.help;
+  return <Frame size={size}>{draw()}</Frame>;
 }

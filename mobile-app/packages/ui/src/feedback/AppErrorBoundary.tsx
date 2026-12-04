@@ -3,10 +3,12 @@ import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { COLORS } from '../theme/tokens';
 
+export type AppIssueAppName = 'users' | 'admin' | 'edulynk';
+
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
-  /** users | admin — included in crash reports */
-  appName?: 'users' | 'admin' | 'combined';
+  /** users | admin | edulynk — included in crash reports */
+  appName?: AppIssueAppName;
 }
 
 interface AppErrorBoundaryState {
@@ -15,7 +17,7 @@ interface AppErrorBoundaryState {
 }
 
 type IssueReporter = (payload: {
-  app?: 'users' | 'admin' | 'combined';
+  app?: AppIssueAppName | 'combined';
   platform?: string;
   app_version?: string;
   message: string;
@@ -32,7 +34,7 @@ export function registerAppIssueReporter(reporter: IssueReporter | null): void {
 }
 
 /**
- * Top-level render guard. Reports crashes to POST /app-issues when a reporter is registered.
+ * Top-level render guard. Reports crashes via the registered lightweight reporter.
  */
 export class AppErrorBoundary extends React.Component<
   AppErrorBoundaryProps,
@@ -57,7 +59,7 @@ export class AppErrorBoundary extends React.Component<
       message: error.message || 'Unknown render error',
       stack: error.stack,
       component_stack: info?.componentStack ?? undefined,
-      extra: { name: error.name },
+      extra: { name: error.name, source: 'error_boundary' },
     }).catch(() => {
       /* never block UI */
     });

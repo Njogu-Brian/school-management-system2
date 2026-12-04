@@ -34,8 +34,9 @@ Route::post('/password/otp', [AuthApiController::class, 'requestPasswordResetOtp
 Route::post('/password/verify-otp', [AuthApiController::class, 'verifyPasswordResetOtp']);
 Route::post('/password/reset', [AuthApiController::class, 'resetPassword']);
 
-/** Mobile crash ingest — auth optional (login-screen crashes). */
-Route::post('/app-issues', [\App\Http\Controllers\Api\ApiAppIssuesController::class, 'store']);
+/** Mobile crash ingest — auth optional (login-screen crashes). Rate-limited to protect AWS. */
+Route::post('/app-issues', [\App\Http\Controllers\Api\ApiAppIssuesController::class, 'store'])
+    ->middleware('throttle:20,1');
 
 /** BioTime office-PC punch push (token in X-BioTime-Token). */
 Route::prefix('integrations/biotime')->group(function () {

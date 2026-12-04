@@ -2,6 +2,7 @@ import {
   appIssuesApi,
   AuthProvider,
   BiometricAuthProvider,
+  createAppCrashReporter,
   RbacProvider,
   SchoolProvider,
   SessionProvider,
@@ -10,7 +11,6 @@ import { AppErrorBoundary, registerAppIssueReporter, useTheme } from '@erp/ui';
 import Constants from 'expo-constants';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
-import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { EdulynkRootNavigator } from './src/navigation/EdulynkRootNavigator';
@@ -47,27 +47,29 @@ function AppRoot(): React.JSX.Element {
 
 export default function App(): React.JSX.Element {
   useEffect(() => {
-    registerAppIssueReporter(async (payload) => {
-      await appIssuesApi.report({
-        ...payload,
-        app: 'combined',
-        platform: payload.platform ?? Platform.OS,
-        app_version: Constants.expoConfig?.version ?? Constants.nativeAppVersion ?? undefined,
-      });
+    const { report, installGlobalHandlers } = createAppCrashReporter({
+      app: 'edulynk',
+      appVersion: Constants.expoConfig?.version ?? Constants.nativeAppVersion ?? undefined,
+      send: (payload) => appIssuesApi.report(payload),
     });
-    return () => registerAppIssueReporter(null);
+    registerAppIssueReporter(report);
+    const uninstall = installGlobalHandlers();
+    return () => {
+      uninstall();
+      registerAppIssueReporter(null);
+    };
   }, []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <SchoolProvider>
-          <AppThemeProvider>
-            <AppErrorBoundary appName="combined">
+        <AppErrorBoundary appName="edulynk">
+          <SchoolProvider>
+            <AppThemeProvider>
               <AppRoot />
-            </AppErrorBoundary>
-          </AppThemeProvider>
-        </SchoolProvider>
+            </AppThemeProvider>
+          </SchoolProvider>
+        </AppErrorBoundary>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

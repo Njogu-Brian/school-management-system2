@@ -94,8 +94,10 @@ class AppOpsController extends Controller
 
         $app = $request->input('app');
         $query = AppClientIssue::query()->with('user:id,name,email')->orderByDesc('id');
-        if (in_array($app, ['users', 'admin'], true)) {
+        if (in_array($app, ['users', 'admin', 'edulynk'], true)) {
             $query->where('app', $app);
+        } elseif ($app === 'combined') {
+            $query->whereIn('app', ['edulynk', 'combined']);
         }
         $issues = $query->paginate(40)->withQueryString();
 
