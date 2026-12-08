@@ -20,4 +20,25 @@ return [
     'imbank_charges_account' => env('IMBANK_SALARY_CHARGES_ACCOUNT', ''),
 
     'imbank_currency' => env('IMBANK_SALARY_CURRENCY', 'KES'),
+
+    /**
+     * Employer KRA PIN used in iTax PAYE.zip filenames and PAYE_RET XML.
+     * Override with Setting key kra_employer_pin if preferred.
+     */
+    'kra_employer_pin' => env('KRA_EMPLOYER_PIN', 'P051509246M'),
+
+    /** Current P10_Return_Simplified template version string. */
+    'kra_paye_template_version' => env('KRA_PAYE_TEMPLATE_VERSION', '30.0.3'),
+
+    'kra_paye_entity_code' => env('KRA_PAYE_ENTITY_CODE', 'HOET'),
+    'kra_paye_entity_type' => env('KRA_PAYE_ENTITY_TYPE', 'Head Office'),
+
+    /** NITA levy charged per employee included in the return. */
+    'kra_paye_nita_per_employee' => (float) env('KRA_PAYE_NITA_PER_EMPLOYEE', 50),
+
+    'kra_paye_personal_relief' => (float) env('KRA_PAYE_PERSONAL_RELIEF', 2400),
+
+    /** Sticky iTax wizard dates (dd/mm/YYYY). */
+    'kra_paye_arrear_start_date' => env('KRA_PAYE_ARREAR_START_DATE', '01/11/2021'),
+    'kra_paye_deposit_start_date' => env('KRA_PAYE_DEPOSIT_START_DATE'),
 ];

@@ -24,13 +24,16 @@ class PayrollRecordController extends Controller
      */
     public function index(Request $request)
     {
-        $records = $this->filteredRecordsQuery($request)
+        $periods = PayrollPeriod::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+        $defaultPeriod = $this->previousMonthPeriod($periods);
+        $selectedPeriodId = $this->resolveSelectedPeriodId($request, $defaultPeriod);
+
+        $records = $this->filteredRecordsQuery($request, $selectedPeriodId)
             ->orderBy('created_at', 'desc')
             ->paginate(20)
             ->withQueryString();
-        $periods = PayrollPeriod::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
 
-        return view('hr.payroll.records.index', compact('records', 'periods'));
+        return view('hr.payroll.records.index', compact('records', 'periods', 'defaultPeriod', 'selectedPeriodId'));
     }
 
     /**
@@ -38,7 +41,9 @@ class PayrollRecordController extends Controller
      */
     public function exportExcel(Request $request)
     {
-        $records = $this->filteredRecordsQuery($request)->orderBy('created_at', 'desc')->get();
+        $periods = PayrollPeriod::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+        $selectedPeriodId = $this->resolveSelectedPeriodId($request, $this->previousMonthPeriod($periods));
+        $records = $this->filteredRecordsQuery($request, $selectedPeriodId)->orderBy('created_at', 'desc')->get();
         $filename = 'payroll-records-'.now()->format('Ymd_His').'.xlsx';
 
         return Excel::download(new PayrollRecordsExport($records), $filename);
@@ -49,9 +54,11 @@ class PayrollRecordController extends Controller
      */
     public function exportPdf(Request $request, ReceiptService $receiptService, ChunkedDompdfExporter $pdfExporter)
     {
-        $records = $this->filteredRecordsQuery($request)->orderBy('created_at', 'desc')->get();
+        $periods = PayrollPeriod::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+        $selectedPeriodId = $this->resolveSelectedPeriodId($request, $this->previousMonthPeriod($periods));
+        $records = $this->filteredRecordsQuery($request, $selectedPeriodId)->orderBy('created_at', 'desc')->get();
         $branding = $receiptService->getDocumentBranding();
-        $filtersSummary = $this->filtersSummary($request);
+        $filtersSummary = $this->filtersSummary($request, $selectedPeriodId);
         $printedBy = optional($request->user())->name ?? 'System';
         $printedAt = now();
 
@@ -84,15 +91,34 @@ class PayrollRecordController extends Controller
     /**
      * Shared filter query for the records index and exports.
      */
-    private function filteredRecordsQuery(Request $request)
+    private function filteredRecordsQuery(Request $request, ?int $selectedPeriodId = null)
     {
         $query = PayrollRecord::with(['staff', 'payrollPeriod', 'salaryStructure']);
 
-        if ($request->filled('payroll_period_id')) {
-            $query->where('payroll_period_id', $request->payroll_period_id);
+        if ($selectedPeriodId) {
+            $query->where('payroll_period_id', $selectedPeriodId);
         }
 
-        if ($request->filled('staff_id')) {
+        if ($request->filled('staff_q')) {
+            $term = trim((string) $request->input('staff_q'));
+            $like = '%'.$term.'%';
+            $query->whereHas('staff', function ($staffQuery) use ($like, $term) {
+                $staffQuery->where(function ($q) use ($like, $term) {
+                    $q->where('staff_id', 'like', $like)
+                        ->orWhere('first_name', 'like', $like)
+                        ->orWhere('middle_name', 'like', $like)
+                        ->orWhere('last_name', 'like', $like)
+                        ->orWhere('work_email', 'like', $like)
+                        ->orWhere('kra_pin', 'like', $like)
+                        ->orWhereRaw("CONCAT_WS(' ', first_name, middle_name, last_name) LIKE ?", [$like]);
+
+                    if (ctype_digit($term)) {
+                        $q->orWhere('id', (int) $term);
+                    }
+                });
+            });
+        } elseif ($request->filled('staff_id')) {
+            // Legacy deep-links that still pass staff_id.
             $query->where('staff_id', $request->staff_id);
         }
 
@@ -103,17 +129,60 @@ class PayrollRecordController extends Controller
         return $query;
     }
 
-    private function filtersSummary(Request $request): string
+    /**
+     * First visit (no period query key) → previous month.
+     * Explicit empty payroll_period_id → all months.
+     */
+    private function resolveSelectedPeriodId(Request $request, ?PayrollPeriod $defaultPeriod): ?int
+    {
+        if ($request->exists('payroll_period_id')) {
+            return $request->filled('payroll_period_id')
+                ? (int) $request->input('payroll_period_id')
+                : null;
+        }
+
+        return $defaultPeriod?->id;
+    }
+
+    private function previousMonthPeriod($periods): ?PayrollPeriod
+    {
+        $prev = now()->startOfMonth()->subMonth();
+
+        $match = $periods->first(function (PayrollPeriod $period) use ($prev) {
+            if ((int) $period->year === (int) $prev->year && (int) $period->month === (int) $prev->month) {
+                return true;
+            }
+
+            if ($period->start_date) {
+                return $period->start_date->year === (int) $prev->year
+                    && $period->start_date->month === (int) $prev->month;
+            }
+
+            return false;
+        });
+
+        return $match instanceof PayrollPeriod ? $match : null;
+    }
+
+    private function filtersSummary(Request $request, ?int $selectedPeriodId = null): string
     {
         $parts = [];
 
-        if ($request->filled('payroll_period_id')) {
-            $period = PayrollPeriod::find($request->payroll_period_id);
-            $parts[] = 'Period: '.($period->period_name ?? '#'.$request->payroll_period_id);
+        if ($selectedPeriodId) {
+            $period = PayrollPeriod::find($selectedPeriodId);
+            $parts[] = 'Period: '.($period->period_name ?? '#'.$selectedPeriodId);
+        } else {
+            $parts[] = 'Period: All';
+        }
+
+        if ($request->filled('staff_q')) {
+            $parts[] = 'Staff: '.$request->string('staff_q');
+        } elseif ($request->filled('staff_id')) {
+            $parts[] = 'Staff #'.$request->input('staff_id');
         }
 
         if ($request->filled('status')) {
-            $parts[] = 'Status: '.ucfirst($request->string('status'));
+            $parts[] = 'Status: '.ucfirst((string) $request->string('status'));
         }
 
         return implode(' | ', $parts) ?: 'All records';

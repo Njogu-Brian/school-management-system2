@@ -33,7 +33,7 @@
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div>
                     <h5 class="mb-0">Filters</h5>
-                    <p class="mb-0 text-muted small">Narrow down records by period and status.</p>
+                    <p class="mb-0 text-muted small">Defaults to previous month. Choose All Periods or search a staff member.</p>
                 </div>
                 <a href="{{ route('hr.payroll.periods.index') }}" class="btn btn-ghost-strong btn-sm">
                     <i class="bi bi-calendar3"></i> Manage Periods
@@ -41,14 +41,26 @@
             </div>
             <div class="card-body">
                 <form method="GET" class="row g-2 align-items-end">
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label">Payroll Period</label>
                         <select name="payroll_period_id" class="form-select">
-                            <option value="">All Periods</option>
+                            <option value="" @selected($selectedPeriodId === null)>All Periods</option>
                             @foreach($periods as $p)
-                                <option value="{{ $p->id }}" @selected(request('payroll_period_id')==$p->id)>{{ $p->period_name }}</option>
+                                <option value="{{ $p->id }}" @selected((string) $selectedPeriodId === (string) $p->id)>
+                                    {{ $p->period_name }}
+                                    @if(isset($defaultPeriod) && (int) $defaultPeriod->id === (int) $p->id)
+                                        (previous month)
+                                    @endif
+                                </option>
                             @endforeach
                         </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Search staff</label>
+                        <input type="text" name="staff_q" class="form-control"
+                               value="{{ request('staff_q') }}"
+                               placeholder="Name, staff ID, email, or KRA PIN"
+                               autocomplete="off">
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Status</label>
@@ -72,8 +84,15 @@
         <div class="settings-card">
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div>
-                    <h5 class="mb-0">All Payroll Records</h5>
-                    <p class="mb-0 text-muted small">Periodized payroll outcomes for every staff member.</p>
+                    <h5 class="mb-0">Payroll Records</h5>
+                    <p class="mb-0 text-muted small">
+                        @if($selectedPeriodId)
+                            @php($activePeriod = $periods->firstWhere('id', $selectedPeriodId))
+                            Showing {{ $activePeriod->period_name ?? ('period #'.$selectedPeriodId) }}.
+                        @else
+                            Showing all periods.
+                        @endif
+                    </p>
                 </div>
                 <div class="d-flex gap-2 align-items-center flex-wrap">
                     @if($records->total())

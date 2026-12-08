@@ -88,6 +88,11 @@
                                 </a>
                             </li>
                             <li>
+                                <a class="dropdown-item" href="{{ route('hr.payroll.periods.exports.kra_paye_itax', $period->id) }}">
+                                    KRA PAYE iTax ZIP
+                                </a>
+                            </li>
+                            <li>
                                 <a class="dropdown-item" href="{{ route('hr.payroll.periods.exports.kra_paye', $period->id) }}">
                                     KRA PAYE (CSV)
                                 </a>

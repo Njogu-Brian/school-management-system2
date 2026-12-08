@@ -7,6 +7,7 @@ use App\Models\PayrollExport;
 use App\Models\PayrollPeriod;
 use App\Services\Hr\PayrollExports\ImBankSalaryUploadExport;
 use App\Services\Hr\PayrollExports\KraPayeCsvExport;
+use App\Services\Hr\PayrollExports\KraPayeItaxZipExport;
 use App\Services\Hr\PayrollExports\MpesaPayoutCsvExport;
 use App\Services\Hr\PayrollExports\NssfExport;
 use App\Services\Hr\PayrollExports\ShifExport;
@@ -55,6 +56,16 @@ class PayrollExportsController extends Controller
             $periodId,
             'kra_paye',
             fn (PayrollPeriod $period) => app(KraPayeCsvExport::class)->export($period),
+        );
+    }
+
+    public function kraPayeItax(Request $request, int $periodId)
+    {
+        return $this->downloadExport(
+            $request,
+            $periodId,
+            'kra_paye_itax',
+            fn (PayrollPeriod $period) => app(KraPayeItaxZipExport::class)->export($period),
         );
     }
 
