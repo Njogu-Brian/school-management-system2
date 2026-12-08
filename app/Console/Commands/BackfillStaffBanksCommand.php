@@ -74,6 +74,32 @@ class BackfillStaffBanksCommand extends Command
             return null;
         }
 
+        $aliases = [
+            'kcb' => 'KENYA COMMERCIAL BANK - 01',
+            'kcb bank' => 'KENYA COMMERCIAL BANK - 01',
+            'kenya commercial bank' => 'KENYA COMMERCIAL BANK - 01',
+            'equity' => 'EQUITY BANK - 68',
+            'equity bank' => 'EQUITY BANK - 68',
+            'coop' => 'CO-OPERATIVE BANK - 11',
+            'co-op' => 'CO-OPERATIVE BANK - 11',
+            'cooperative bank' => 'CO-OPERATIVE BANK - 11',
+            'co-operative bank' => 'CO-OPERATIVE BANK - 11',
+            'i&m' => 'I & M BANK LTD - 57',
+            'i & m' => 'I & M BANK LTD - 57',
+            'imbank' => 'I & M BANK LTD - 57',
+            'stanbic' => 'STANBIC BANK - 31',
+            'abs a' => 'ABSA BANK KENYA PLC - 03',
+            'absa' => 'ABSA BANK KENYA PLC - 03',
+            'barclays' => 'ABSA BANK KENYA PLC - 03',
+            'ncba' => 'NCBA BANK KENYA - 07',
+            'dtb' => 'DIAMOND TRUST BANK - 63',
+            'family' => 'FAMILY BANK LTD - 70',
+        ];
+        $aliasKey = strtolower(preg_replace('/\s+/', ' ', $raw) ?? $raw);
+        if (isset($aliases[$aliasKey])) {
+            $raw = $aliases[$aliasKey];
+        }
+
         $exact = Bank::query()
             ->where(function ($q) use ($raw) {
                 $q->where('display_name', $raw)
