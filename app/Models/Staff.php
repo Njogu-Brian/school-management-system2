@@ -23,7 +23,7 @@ class Staff extends Model
         'work_email','personal_email','phone_number','id_number',
         'date_of_birth','gender','marital_status','residential_address',
         'emergency_contact_name','emergency_contact_relationship','emergency_contact_phone',
-        'kra_pin','nssf','nhif','bank_name','bank_branch','bank_account','payment_method',
+        'kra_pin','nssf','nhif','bank_name','bank_branch','bank_account','bank_id','bank_branch_id','payment_method',
         'department_id','job_title_id','staff_category_id','supervisor_id',
         'photo','status',
         'hire_date','termination_date','employment_status','employment_type',
@@ -131,6 +131,56 @@ class Staff extends Model
     public function department(){ return $this->belongsTo(Department::class, 'department_id'); }
     public function jobTitle(){ return $this->belongsTo(JobTitle::class, 'job_title_id'); }
     public function position(){ return $this->belongsTo(JobTitle::class, 'job_title_id'); } // Alias for jobTitle
+
+    public function bank()
+    {
+        return $this->belongsTo(Bank::class);
+    }
+
+    public function bankBranch()
+    {
+        return $this->belongsTo(BankBranch::class, 'bank_branch_id');
+    }
+
+    /**
+     * I&M salary-upload bank cell value, e.g. "EQUITY BANK - 68".
+     */
+    public function imBankDisplayName(): ?string
+    {
+        if ($this->bank?->display_name) {
+            return $this->bank->display_name;
+        }
+
+        $raw = trim((string) ($this->bank_name ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+
+        $match = Bank::query()
+            ->where(function ($q) use ($raw) {
+                $q->where('display_name', $raw)
+                    ->orWhere('name', $raw)
+                    ->orWhereRaw('LOWER(name) = ?', [strtolower($raw)])
+                    ->orWhereRaw('LOWER(display_name) = ?', [strtolower($raw)]);
+            })
+            ->first();
+
+        return $match?->display_name ?: $raw;
+    }
+
+    /**
+     * I&M salary-upload branch cell value, e.g. "Westlands - 068".
+     */
+    public function imBankBranchLabel(): ?string
+    {
+        if ($this->bankBranch?->label) {
+            return $this->bankBranch->label;
+        }
+
+        $raw = trim((string) ($this->bank_branch ?? ''));
+
+        return $raw !== '' ? $raw : null;
+    }
 
     public function getFullNameAttribute(): string
     {

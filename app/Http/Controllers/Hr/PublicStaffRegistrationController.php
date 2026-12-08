@@ -22,7 +22,27 @@ class PublicStaffRegistrationController extends Controller
             'departments' => Department::orderBy('name')->get(),
             'jobTitles' => JobTitle::orderBy('name')->get(),
             'categories' => StaffCategory::orderBy('name')->get(),
+            'banks' => \App\Models\Bank::active()
+                ->with(['branches' => fn ($q) => $q->active()->orderBy('name')])
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(),
         ]);
+    }
+
+    public function bankBranches(Request $request)
+    {
+        $request->validate([
+            'bank_id' => 'required|exists:banks,id',
+        ]);
+
+        $branches = \App\Models\BankBranch::query()
+            ->where('bank_id', (int) $request->bank_id)
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'label', 'code', 'name']);
+
+        return response()->json(['branches' => $branches]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -62,12 +82,16 @@ class PublicStaffRegistrationController extends Controller
             'kra_pin' => 'nullable|string|max:32',
             'nssf' => 'nullable|string|max:32',
             'nhif' => 'nullable|string|max:32',
-            'bank_name' => 'nullable|string|max:100',
-            'bank_branch' => 'nullable|string|max:100',
+            'bank_id' => 'nullable|exists:banks,id',
+            'bank_branch_id' => 'nullable|exists:bank_branches,id',
+            'bank_name' => 'nullable|string|max:150',
+            'bank_branch' => 'nullable|string|max:150',
             'bank_account' => 'nullable|string|max:64',
             'payment_method' => 'nullable|in:bank,mpesa',
             'max_lessons_per_week' => 'nullable|integer|min:0|max:80',
         ]);
+
+        $data = \App\Support\StaffBankSync::apply($data);
 
         $this->registrations->submit($data, $request->ip(), $request->file('photo'));
 

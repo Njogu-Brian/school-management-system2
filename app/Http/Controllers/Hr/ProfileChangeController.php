@@ -67,7 +67,7 @@ class ProfileChangeController extends Controller
                 foreach ($validated as $field => $value) {
                     if (in_array($field, ['date_of_birth', 'gender', 'marital_status', 'personal_email', 'residential_address', 
                         'emergency_contact_name', 'emergency_contact_relationship', 'emergency_contact_phone', 
-                        'kra_pin', 'nssf', 'nhif', 'bank_name', 'bank_branch', 'bank_account'])) {
+                        'kra_pin', 'nssf', 'nhif', 'bank_name', 'bank_branch', 'bank_account', 'bank_id', 'bank_branch_id'])) {
                         $validated[$field] = !empty($value) ? $value : null;
                     }
                     // Normalize gender to lowercase
@@ -75,6 +75,8 @@ class ProfileChangeController extends Controller
                         $validated[$field] = strtolower(trim($value));
                     }
                 }
+
+                $validated = \App\Support\StaffBankSync::apply($validated);
                 
                 // Apply all validated fields to Staff
                 foreach ($validated as $field => $value) {
@@ -173,7 +175,7 @@ class ProfileChangeController extends Controller
                     foreach ($validated as $field => $value) {
                         if (in_array($field, ['date_of_birth', 'gender', 'marital_status', 'personal_email', 'residential_address', 
                             'emergency_contact_name', 'emergency_contact_relationship', 'emergency_contact_phone', 
-                            'kra_pin', 'nssf', 'nhif', 'bank_name', 'bank_branch', 'bank_account'])) {
+                            'kra_pin', 'nssf', 'nhif', 'bank_name', 'bank_branch', 'bank_account', 'bank_id', 'bank_branch_id'])) {
                             $validated[$field] = !empty($value) ? $value : null;
                         }
                         // Normalize gender to lowercase
@@ -181,6 +183,8 @@ class ProfileChangeController extends Controller
                             $validated[$field] = strtolower(trim($value));
                         }
                     }
+
+                    $validated = \App\Support\StaffBankSync::apply($validated);
                     
                     // Apply all validated fields to Staff
                     foreach ($validated as $field => $value) {
@@ -247,6 +251,8 @@ class ProfileChangeController extends Controller
             'bank_name'   => ['nullable','string','max:255'],
             'bank_branch' => ['nullable','string','max:255'],
             'bank_account'=> ['nullable','string','max:255'],
+            'bank_id' => ['nullable','exists:banks,id'],
+            'bank_branch_id' => ['nullable','exists:bank_branches,id'],
             'department_id'      => ['nullable','exists:departments,id'],
             'job_title_id'       => ['nullable','exists:job_titles,id'],
             'staff_category_id'  => ['nullable','exists:staff_categories,id'],

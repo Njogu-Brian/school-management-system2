@@ -155,15 +155,39 @@
             <label class="form-label">NHIF</label>
             <input type="text" name="nhif" class="form-control" value="{{ old('nhif', $staff->nhif) }}">
           </div>
+          @php
+            $selectedBankId = old('bank_id', $staff->bank_id);
+            $selectedBranchId = old('bank_branch_id', $staff->bank_branch_id);
+            $banksForSelect = $banks ?? collect();
+            $branchesForSelect = collect();
+            if ($selectedBankId) {
+                $branchesForSelect = $banksForSelect->firstWhere('id', (int) $selectedBankId)?->branches ?? collect();
+            }
+          @endphp
           <div class="col-md-3">
-            <label class="form-label">Bank Name</label>
-            <input type="text" name="bank_name" class="form-control" value="{{ old('bank_name', $staff->bank_name) }}">
+            <label class="form-label">Bank</label>
+            <select name="bank_id" id="staff_bank_id" class="form-select">
+              <option value="">— Select bank —</option>
+              @foreach($banksForSelect as $bank)
+                <option value="{{ $bank->id }}" data-display="{{ $bank->display_name }}"
+                        @selected((string) $selectedBankId === (string) $bank->id)>{{ $bank->display_name }}</option>
+              @endforeach
+            </select>
+            <input type="hidden" name="bank_name" id="staff_bank_name" value="{{ old('bank_name', $staff->bank_name) }}">
           </div>
         </div>
         <div class="row g-3 mt-1">
           <div class="col-md-6">
             <label class="form-label">Bank Branch</label>
-            <input type="text" name="bank_branch" class="form-control" value="{{ old('bank_branch', $staff->bank_branch) }}">
+            <select name="bank_branch_id" id="staff_bank_branch_id" class="form-select"
+                    data-branches-url="{{ route('staff.my-bank-branches') }}">
+              <option value="">— Select branch —</option>
+              @foreach($branchesForSelect as $branch)
+                <option value="{{ $branch->id }}" data-label="{{ $branch->label }}"
+                        @selected((string) $selectedBranchId === (string) $branch->id)>{{ $branch->label }}</option>
+              @endforeach
+            </select>
+            <input type="hidden" name="bank_branch" id="staff_bank_branch" value="{{ old('bank_branch', $staff->bank_branch) }}">
           </div>
           <div class="col-md-6">
             <label class="form-label">Bank Account</label>
@@ -221,6 +245,42 @@
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/@laragear/webpass@2/dist/webpass.js" defer></script>
 <script>
+  (function () {
+    const bankSelect = document.getElementById('staff_bank_id');
+    const branchSelect = document.getElementById('staff_bank_branch_id');
+    const bankName = document.getElementById('staff_bank_name');
+    const bankBranch = document.getElementById('staff_bank_branch');
+    if (!bankSelect || !branchSelect) return;
+    function syncHidden() {
+      const bankOpt = bankSelect.options[bankSelect.selectedIndex];
+      const branchOpt = branchSelect.options[branchSelect.selectedIndex];
+      if (bankName) bankName.value = bankOpt && bankOpt.value ? (bankOpt.dataset.display || bankOpt.text.trim()) : '';
+      if (bankBranch) bankBranch.value = branchOpt && branchOpt.value ? (branchOpt.dataset.label || branchOpt.text.trim()) : '';
+    }
+    async function loadBranches(bankId) {
+      branchSelect.innerHTML = '<option value="">— Select branch —</option>';
+      if (!bankId) { syncHidden(); return; }
+      try {
+        const res = await fetch(branchSelect.dataset.branchesUrl + '?bank_id=' + encodeURIComponent(bankId), {
+          headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        (data.branches || []).forEach(function (b) {
+          const opt = document.createElement('option');
+          opt.value = b.id;
+          opt.textContent = b.label;
+          opt.dataset.label = b.label;
+          branchSelect.appendChild(opt);
+        });
+      } catch (e) {}
+      syncHidden();
+    }
+    bankSelect.addEventListener('change', function () { syncHidden(); loadBranches(bankSelect.value); });
+    branchSelect.addEventListener('change', syncHidden);
+    syncHidden();
+  })();
+
   async function registerPasskey() {
     try {
       if (!window.Webpass) {

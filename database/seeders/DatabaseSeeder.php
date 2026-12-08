@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             CanonicalRolesAndPermissionsSeeder::class,
             StatutoryRulesetSeeder::class,
             SchoolsRegistrySeeder::class,
+            KenyaBanksSeeder::class,
         ]);
     }
 }

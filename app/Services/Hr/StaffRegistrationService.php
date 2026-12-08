@@ -165,6 +165,38 @@ class StaffRegistrationService
             $role = $this->resolveRole($hr['spatie_role_id'] ?? null);
             $user->assignRole($role);
 
+            $bankPayload = \App\Support\StaffBankSync::apply([
+                'bank_name' => $registration->bank_name,
+                'bank_branch' => $registration->bank_branch,
+            ]);
+            // Resolve free-text bank/branch from the I&M list when IDs were not stored on the registration.
+            if (empty($bankPayload['bank_id']) && ! empty($registration->bank_name)) {
+                $bank = \App\Models\Bank::query()
+                    ->where('display_name', $registration->bank_name)
+                    ->orWhere('name', $registration->bank_name)
+                    ->orWhereRaw('LOWER(display_name) = ?', [strtolower((string) $registration->bank_name)])
+                    ->orWhereRaw('LOWER(name) = ?', [strtolower((string) $registration->bank_name)])
+                    ->first();
+                if ($bank) {
+                    $bankPayload['bank_id'] = $bank->id;
+                    $bankPayload['bank_name'] = $bank->display_name;
+                    if (! empty($registration->bank_branch)) {
+                        $branchLabel = (string) $registration->bank_branch;
+                        $branch = $bank->branches()
+                            ->where(function ($q) use ($branchLabel) {
+                                $q->where('label', $branchLabel)
+                                    ->orWhere('name', $branchLabel)
+                                    ->orWhereRaw('LOWER(label) = ?', [strtolower($branchLabel)]);
+                            })
+                            ->first();
+                        if ($branch) {
+                            $bankPayload['bank_branch_id'] = $branch->id;
+                            $bankPayload['bank_branch'] = $branch->label;
+                        }
+                    }
+                }
+            }
+
             $staff = Staff::create([
                 'user_id' => $user->id,
                 'staff_id' => $this->allocateStaffId(),
@@ -186,8 +218,10 @@ class StaffRegistrationService
                 'kra_pin' => $registration->kra_pin,
                 'nssf' => $registration->nssf,
                 'nhif' => $registration->nhif,
-                'bank_name' => $registration->bank_name,
-                'bank_branch' => $registration->bank_branch,
+                'bank_name' => $bankPayload['bank_name'] ?? $registration->bank_name,
+                'bank_branch' => $bankPayload['bank_branch'] ?? $registration->bank_branch,
+                'bank_id' => $bankPayload['bank_id'] ?? null,
+                'bank_branch_id' => $bankPayload['bank_branch_id'] ?? null,
                 'bank_account' => $registration->bank_account,
                 'payment_method' => $registration->payment_method ?: 'bank',
                 'department_id' => $this->nullableId($hr['department_id'] ?? $registration->department_id, Department::class),

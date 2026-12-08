@@ -14,14 +14,35 @@ class StaffProfileController extends Controller
     public function show()
     {
         $user  = Auth::user();
-        $staff = Staff::with(['department','jobTitle','category','supervisor'])->where('user_id', $user->id)->firstOrFail();
+        $staff = Staff::with(['department','jobTitle','category','supervisor','bank','bankBranch'])->where('user_id', $user->id)->firstOrFail();
 
         $pending = StaffProfileChange::where('staff_id', $staff->id)
             ->where('status', 'pending')
             ->latest()
             ->get();
 
-        return view('staff.profile', compact('staff','pending'));
+        $banks = \App\Models\Bank::active()
+            ->with(['branches' => fn ($q) => $q->active()->orderBy('name')])
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        return view('staff.profile', compact('staff','pending','banks'));
+    }
+
+    public function bankBranches(Request $request)
+    {
+        $request->validate([
+            'bank_id' => 'required|exists:banks,id',
+        ]);
+
+        $branches = \App\Models\BankBranch::query()
+            ->where('bank_id', (int) $request->bank_id)
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'label', 'code', 'name']);
+
+        return response()->json(['branches' => $branches]);
     }
 
     public function update(Request $request)
@@ -44,12 +65,15 @@ class StaffProfileController extends Controller
             'kra_pin' => 'nullable|string|max:255',
             'nssf'    => 'nullable|string|max:255',
             'nhif'    => 'nullable|string|max:255',
+            'bank_id' => 'nullable|exists:banks,id',
+            'bank_branch_id' => 'nullable|exists:bank_branches,id',
             'bank_name'   => 'nullable|string|max:255',
             'bank_branch' => 'nullable|string|max:255',
             'bank_account'=> 'nullable|string|max:255',
             'photo' => 'nullable|image|mimes:jpeg,jpg,png|max:2048',
         ];
         $data = $request->validate($rules);
+        $data = \App\Support\StaffBankSync::apply($data);
 
         // Normalize empty strings to null for nullable fields
         $data['date_of_birth'] = !empty($data['date_of_birth']) ? $data['date_of_birth'] : null;
@@ -66,6 +90,8 @@ class StaffProfileController extends Controller
         $data['bank_name'] = !empty($data['bank_name']) ? $data['bank_name'] : null;
         $data['bank_branch'] = !empty($data['bank_branch']) ? $data['bank_branch'] : null;
         $data['bank_account'] = !empty($data['bank_account']) ? $data['bank_account'] : null;
+        $data['bank_id'] = !empty($data['bank_id']) ? (int) $data['bank_id'] : null;
+        $data['bank_branch_id'] = !empty($data['bank_branch_id']) ? (int) $data['bank_branch_id'] : null;
 
         $phoneService = app(\App\Services\PhoneNumberService::class);
         $data['phone_number'] = $phoneService->formatWithCountryCode($data['phone_number'] ?? null, '+254');

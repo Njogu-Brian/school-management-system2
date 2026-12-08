@@ -93,6 +93,7 @@ class StaffController extends Controller
         $jobTitles     = JobTitle::all();
         $customFields  = CustomField::where('module', 'staff')->get();
         $spatieRoles   = Role::all();
+        $banks         = \App\Models\Bank::active()->with(['branches' => fn ($q) => $q->active()->orderBy('name')])->orderBy('sort_order')->orderBy('name')->get();
 
         return view('staff.create', [
             'staff'        => null,
@@ -102,6 +103,7 @@ class StaffController extends Controller
             'jobTitles'    => $jobTitles,
             'customFields' => $customFields,
             'spatieRoles'  => $spatieRoles,
+            'banks'        => $banks,
         ]);
     }
 
@@ -139,6 +141,8 @@ class StaffController extends Controller
             'basic_salary' => 'nullable|numeric|min:0',
             'max_lessons_per_week' => 'nullable|integer|min:0',
             'payment_method' => 'nullable|in:bank,mpesa',
+            'bank_id' => 'nullable|exists:banks,id',
+            'bank_branch_id' => 'nullable|exists:bank_branches,id',
             'biometric_emp_code' => 'nullable|string|max:32|unique:staff,biometric_emp_code',
             'statutory_exemptions' => 'nullable|array',
             'statutory_exemptions.*' => 'in:nssf,nhif,shif,housing_levy,paye',
@@ -183,11 +187,12 @@ class StaffController extends Controller
             'date_of_birth','gender','marital_status',
             'residential_address',
             'emergency_contact_name','emergency_contact_relationship','emergency_contact_phone',
-            'kra_pin','nssf','nhif','bank_name','bank_branch','bank_account','payment_method',
+            'kra_pin','nssf','nhif','bank_name','bank_branch','bank_account','bank_id','bank_branch_id','payment_method',
             'department_id','job_title_id','supervisor_id','staff_category_id',
             'basic_salary','max_lessons_per_week',
             'biometric_emp_code',
         ]);
+        $staffData = \App\Support\StaffBankSync::apply($staffData);
         $staffData['biometric_emp_code'] = filled($staffData['biometric_emp_code'] ?? null)
             ? trim((string) $staffData['biometric_emp_code'])
             : null;
@@ -370,7 +375,7 @@ class StaffController extends Controller
 
     public function edit($id)
     {
-        $staff        = Staff::with('meta', 'user.roles', 'statutoryExemptions', 'supervisors')->findOrFail($id);
+        $staff        = Staff::with('meta', 'user.roles', 'statutoryExemptions', 'supervisors', 'bank', 'bankBranch')->findOrFail($id);
         $supervisors  = Staff::where('status', 'active')
             ->where('id', '!=', $id)
             ->orderBy('first_name')
@@ -381,6 +386,7 @@ class StaffController extends Controller
         $jobTitles    = JobTitle::all();
         $customFields = CustomField::where('module','staff')->get();
         $spatieRoles  = Role::all();
+        $banks        = \App\Models\Bank::active()->with(['branches' => fn ($q) => $q->active()->orderBy('name')])->orderBy('sort_order')->orderBy('name')->get();
 
         $assignmentService = app(TeacherAssignmentService::class);
         $showTeachingAssignments = $assignmentService->staffHasTeachingRole($staff);
@@ -402,7 +408,7 @@ class StaffController extends Controller
         }
 
         return view('staff.edit', compact(
-            'staff','supervisors','categories','departments','jobTitles','customFields','spatieRoles',
+            'staff','supervisors','categories','departments','jobTitles','customFields','spatieRoles','banks',
             'showTeachingAssignments','streamSlots','subjectsBySlot','selectedSlotKeys','slotData'
         ));
     }
@@ -447,6 +453,8 @@ class StaffController extends Controller
             'basic_salary' => 'nullable|numeric|min:0',
             'max_lessons_per_week' => 'nullable|integer|min:0',
             'payment_method' => 'nullable|in:bank,mpesa',
+            'bank_id' => 'nullable|exists:banks,id',
+            'bank_branch_id' => 'nullable|exists:bank_branches,id',
             'biometric_emp_code' => 'nullable|string|max:32|unique:staff,biometric_emp_code,'.$staff->id,
             'statutory_exemptions' => 'nullable|array',
             'statutory_exemptions.*' => 'in:nssf,nhif,shif,housing_levy,paye',
@@ -484,12 +492,13 @@ class StaffController extends Controller
                 'basic_salary','max_lessons_per_week',
                 'residential_address',
                 'emergency_contact_name','emergency_contact_relationship','emergency_contact_phone',
-                'kra_pin','nssf','nhif','bank_name','bank_branch','bank_account','payment_method',
+                'kra_pin','nssf','nhif','bank_name','bank_branch','bank_account','bank_id','bank_branch_id','payment_method',
                 'department_id','job_title_id','supervisor_id','staff_category_id',
                 'hire_date','termination_date','employment_status','employment_type',
                 'contract_start_date','contract_end_date',
                 'biometric_emp_code',
             ]);
+            $staffData = \App\Support\StaffBankSync::apply($staffData);
             $staffData['biometric_emp_code'] = filled($staffData['biometric_emp_code'] ?? null)
                 ? trim((string) $staffData['biometric_emp_code'])
                 : null;
@@ -879,12 +888,31 @@ class StaffController extends Controller
             'bank_name',
             'bank_branch',
             'bank_account',
+            'bank_id',
+            'bank_branch_id',
             'payment_method',
         ] as $field) {
             unset($staffData[$field]);
         }
 
         return $staffData;
+    }
+
+    public function bankBranches(Request $request)
+    {
+        $request->validate([
+            'bank_id' => 'required|exists:banks,id',
+        ]);
+
+        $branches = \App\Models\BankBranch::query()
+            ->where('bank_id', (int) $request->bank_id)
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'label', 'code', 'name']);
+
+        return response()->json([
+            'branches' => $branches,
+        ]);
     }
 
     private function syncStatutoryExemptions(Staff $staff, array $requestedCodes = []): void

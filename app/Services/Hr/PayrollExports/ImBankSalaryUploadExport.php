@@ -2,10 +2,12 @@
 
 namespace App\Services\Hr\PayrollExports;
 
+use App\Models\Bank;
 use App\Models\PayrollPeriod;
 use App\Models\PayrollRecord;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
@@ -13,17 +15,17 @@ final class ImBankSalaryUploadExport
 {
     public function export(PayrollPeriod $period, string $disk = 'local'): ExportResult
     {
-        $period->loadMissing('records.staff');
+        $period->loadMissing(['records.staff.bank', 'records.staff.bankBranch']);
 
-        $periodLabel = strtoupper((string) ($period->period_name ?? $period->name));
-        $description = $this->salaryDescription($period);
+        $periodLabel = $this->periodLabel($period);
+        $description = $this->salaryDescription($periodLabel);
         $rows = $this->buildRows($period);
 
         $spreadsheet = $this->loadOrCreateSpreadsheet();
-        $sheet = $spreadsheet->getSheet(0);
-        $sheet->setTitle('Template');
+        $sheet = $spreadsheet->getSheetByName('Template') ?? $spreadsheet->getSheet(0);
 
-        $this->writeHeader($sheet, $period, $periodLabel, $rows);
+        $this->writeHeader($sheet, $periodLabel);
+        $this->clearDataRows($sheet);
         $this->writeDataRows($sheet, $rows['items'], $description);
 
         $filename = sprintf('Salary Upload %s.xls', $periodLabel);
@@ -49,6 +51,7 @@ final class ImBankSalaryUploadExport
                 'excluded_mpesa_total' => $rows['excluded_mpesa_total'],
                 'template_source' => (string) config('payroll_exports.imbank_template_path'),
                 'payment_description' => $description,
+                'debit_account' => (string) config('payroll_exports.imbank_debit_account'),
             ],
         );
     }
@@ -63,15 +66,41 @@ final class ImBankSalaryUploadExport
         return \PhpOffice\PhpSpreadsheet\IOFactory::load($templatePath);
     }
 
-    /**
-     * @param  array{record_count:int,total_amount:float,items:array<int,array<string,mixed>>}  $rows
-     */
-    private function writeHeader(Worksheet $sheet, PayrollPeriod $period, string $periodLabel, array $rows): void
+    private function writeHeader(Worksheet $sheet, string $periodLabel): void
     {
-        $sheet->setCellValue('D2', sprintf('Salary Upload %s.xls', $periodLabel));
-        $sheet->setCellValue('D4', now()->format('d-M-Y'));
-        $sheet->setCellValue('D5', 'Beneficiary');
-        $sheet->setCellValue('D6', null);
+        // Match official I&M template field semantics exactly.
+        $sheet->setCellValue('D2', $periodLabel);
+        $sheet->setCellValueExplicit(
+            'D3',
+            (string) config('payroll_exports.imbank_debit_account', '03604799316350'),
+            DataType::TYPE_STRING
+        );
+        $sheet->setCellValue('D4', ExcelDate::PHPToExcel(now()->startOfDay()));
+        $sheet->getStyle('D4')->getNumberFormat()->setFormatCode('DD-MMM-YYYY');
+
+        $charges = (string) config('payroll_exports.imbank_charges_payer', 'Company To Pay');
+        if (in_array($charges, ['Company To Pay', 'Beneficiary To Pay'], true)) {
+            $sheet->setCellValue('D5', $charges);
+        }
+
+        $chargesAccount = trim((string) config('payroll_exports.imbank_charges_account', ''));
+        $sheet->setCellValueExplicit('D6', $chargesAccount, DataType::TYPE_STRING);
+
+        $sheet->setCellValue('G3', (string) config('payroll_exports.imbank_currency', 'KES'));
+
+        // Official template formulas — restore if a previous export overwrote them.
+        $sheet->setCellValue('G4', '=SUM(E9:E65536)');
+        $sheet->setCellValue('G5', '=COUNT(E9:E65536)');
+    }
+
+    private function clearDataRows(Worksheet $sheet): void
+    {
+        $highest = max(50, (int) $sheet->getHighestDataRow());
+        for ($r = 9; $r <= $highest; $r++) {
+            foreach (range('A', 'H') as $col) {
+                $sheet->setCellValue($col.$r, null);
+            }
+        }
     }
 
     /**
@@ -85,22 +114,33 @@ final class ImBankSalaryUploadExport
             $sheet->setCellValueExplicit("A{$r}", (string) ($item['employee_number'] ?? ''), DataType::TYPE_STRING);
             $sheet->setCellValue("B{$r}", (string) ($item['employee_name'] ?? ''));
             $sheet->setCellValueExplicit("C{$r}", (string) ($item['account_number'] ?? ''), DataType::TYPE_STRING);
+            // Must match StpBankLIst dropdown exactly, e.g. "EQUITY BANK - 68"
             $sheet->setCellValue("D{$r}", (string) ($item['bank_name_or_code'] ?? ''));
             $sheet->setCellValue("E{$r}", (float) ($item['amount'] ?? 0));
             $sheet->setCellValue("F{$r}", $description);
             $sheet->setCellValue("G{$r}", (string) ($item['payment_mode'] ?? 'PesaLink'));
-            $sheet->setCellValue("H{$r}", (string) ($item['branch_name_or_code'] ?? ''));
+            // Branch required for EFT; optional for PesaLink / Within I&M
+            if (! empty($item['branch_name_or_code'])) {
+                $sheet->setCellValue("H{$r}", (string) $item['branch_name_or_code']);
+            }
         }
     }
 
-    private function salaryDescription(PayrollPeriod $period): string
+    private function periodLabel(PayrollPeriod $period): string
     {
         $label = strtoupper((string) ($period->period_name ?? $period->name));
         $label = preg_replace('/\s+/', ' ', $label) ?? $label;
         $label = trim($label);
-        $out = "SALARY {$label}";
+        if (! str_starts_with($label, 'SALARY')) {
+            $label = 'SALARY '.$label;
+        }
 
-        return mb_substr($out, 0, 50);
+        return $label;
+    }
+
+    private function salaryDescription(string $periodLabel): string
+    {
+        return mb_substr($periodLabel, 0, 50);
     }
 
     /**
@@ -117,6 +157,9 @@ final class ImBankSalaryUploadExport
             if (! $record instanceof PayrollRecord) {
                 continue;
             }
+            if (in_array($record->status, ['cancelled'], true)) {
+                continue;
+            }
             $staff = $record->staff;
             if (! $staff) {
                 continue;
@@ -128,7 +171,6 @@ final class ImBankSalaryUploadExport
             }
 
             $account = $staff->bank_account ?: null;
-            $bank = $staff->bank_name ?: null;
             $paymentMethod = strtolower((string) ($staff->payment_method ?? ''));
 
             $isMpesa = $paymentMethod === 'mpesa' || ! $account || trim((string) $account) === '';
@@ -138,14 +180,18 @@ final class ImBankSalaryUploadExport
                 continue;
             }
 
+            $bankDisplay = $staff->imBankDisplayName();
+            $bank = $staff->bank ?: $this->resolveBank($bankDisplay);
+            $paymentMode = $bank?->defaultPaymentMode() ?? $this->defaultPaymentMode($bankDisplay);
+
             $items[] = [
                 'employee_number' => $staff->staff_id ?: (string) $staff->id,
                 'employee_name' => strtoupper(trim($staff->full_name)),
                 'account_number' => $account,
-                'bank_name_or_code' => $bank,
+                'bank_name_or_code' => $bank?->display_name ?: $bankDisplay,
                 'amount' => $amount,
-                'payment_mode' => $this->defaultPaymentMode($bank),
-                'branch_name_or_code' => $staff->bank_branch ?: null,
+                'payment_mode' => $paymentMode,
+                'branch_name_or_code' => $staff->imBankBranchLabel(),
             ];
 
             $total += $amount;
@@ -160,10 +206,37 @@ final class ImBankSalaryUploadExport
         ];
     }
 
+    private function resolveBank(?string $nameOrCode): ?Bank
+    {
+        $s = trim((string) $nameOrCode);
+        if ($s === '') {
+            return null;
+        }
+
+        $code = preg_replace('/\D+/', '', $s);
+
+        return Bank::query()
+            ->where(function ($q) use ($s, $code) {
+                $q->where('display_name', $s)
+                    ->orWhere('name', $s)
+                    ->orWhereRaw('LOWER(display_name) = ?', [strtolower($s)])
+                    ->orWhereRaw('LOWER(name) = ?', [strtolower($s)]);
+                if ($code !== '') {
+                    $q->orWhere('code', $code);
+                }
+            })
+            ->first();
+    }
+
     private function defaultPaymentMode(?string $bankNameOrCode): string
     {
         $s = strtolower((string) $bankNameOrCode);
-        if (str_contains($s, 'i & m') || str_contains($s, 'i&m') || str_contains($s, 'i and m')) {
+        if (
+            str_contains($s, 'i & m')
+            || str_contains($s, 'i&m')
+            || str_contains($s, 'i and m')
+            || preg_match('/\b57\b/', $s)
+        ) {
             return 'Within I&M';
         }
 

@@ -287,6 +287,7 @@ Route::middleware(['auth', 'role:Super Admin|Admin|Secretary'])->group(function 
 Route::middleware(['auth'])->group(function () {
     Route::get('/my/profile',  [StaffProfileController::class, 'show'])->name('staff.profile.show');
     Route::post('/my/profile', [StaffProfileController::class, 'update'])->name('staff.profile.update');
+    Route::get('/my/bank-branches', [StaffProfileController::class, 'bankBranches'])->name('staff.my-bank-branches');
     // Friendly alias
     Route::redirect('/profile', '/my/profile')->name('staff.profile.alias');
 
@@ -854,6 +855,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/upload/commit', [StaffController::class, 'uploadCommit'])->name('upload.commit'); // finalize
             Route::post('/upload',        [StaffController::class, 'handleUpload'])->name('upload.handle'); // legacy
             Route::get('/template',       [StaffController::class, 'template'])->name('template');
+            Route::get('/bank-branches',  [StaffController::class, 'bankBranches'])->name('bank-branches');
             Route::match(['get', 'post'], '/export', [\App\Http\Controllers\DirectoryExportController::class, 'exportStaff'])->name('export');
 
             // Leave Management (must come before {id})
@@ -2518,6 +2520,7 @@ Route::prefix('online-admissions')->group(function () {
 });
 
 Route::get('/join/staff', [PublicStaffRegistrationController::class, 'show'])->name('staff.public-register');
+Route::get('/join/staff/bank-branches', [PublicStaffRegistrationController::class, 'bankBranches'])->name('staff.public-bank-branches');
 Route::post('/join/staff', [PublicStaffRegistrationController::class, 'store'])
     ->middleware('throttle:8,60')
     ->name('staff.public-register.submit');

@@ -270,11 +270,11 @@
                     <div class="row mb-4">
                         <div class="col-md-4 mb-3">
                             <label class="text-muted small">Bank Name</label>
-                            <div>{{ $staff->bank_name ?? '—' }}</div>
+                            <div>{{ $staff->bank?->display_name ?? $staff->bank_name ?? '—' }}</div>
                         </div>
                         <div class="col-md-4 mb-3">
                             <label class="text-muted small">Bank Branch</label>
-                            <div>{{ $staff->bank_branch ?? '—' }}</div>
+                            <div>{{ $staff->bankBranch?->label ?? $staff->bank_branch ?? '—' }}</div>
                         </div>
                         <div class="col-md-4 mb-3">
                             <label class="text-muted small">Account Number</label>
