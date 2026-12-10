@@ -962,6 +962,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/periods/{id}/recalculate', [\App\Http\Controllers\Hr\PayrollPeriodController::class, 'recalculate'])->name('periods.recalculate');
                 Route::post('/periods/{id}/lock', [\App\Http\Controllers\Hr\PayrollPeriodController::class, 'lock'])->name('periods.lock');
                 Route::post('/periods/{id}/mark-paid', [\App\Http\Controllers\Hr\PayrollPeriodController::class, 'markPaid'])->name('periods.mark-paid');
+                Route::post('/periods/{id}/records/mark-paid', [\App\Http\Controllers\Hr\PayrollPeriodController::class, 'markRecordsPaid'])->name('periods.records.mark-paid');
 
                 // Exports
                 Route::get('/periods/{id}/exports/imbank', [\App\Http\Controllers\Hr\PayrollExportsController::class, 'imbank'])->name('periods.exports.imbank');

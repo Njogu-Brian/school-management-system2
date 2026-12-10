@@ -346,6 +346,47 @@ class PayrollPeriodController extends Controller
         return back()->with('success', 'Payroll period locked successfully.');
     }
 
+    /**
+     * Mark selected staff payroll slips as paid (no GL posting; the period-level
+     * "Mark Paid & Post GL" still posts the full period total).
+     * Cancelled and already-paid slips are skipped.
+     */
+    public function markRecordsPaid(Request $request, $id)
+    {
+        $period = PayrollPeriod::findOrFail($id);
+
+        $validated = $request->validate([
+            'record_ids' => 'required|array|min:1',
+            'record_ids.*' => 'integer',
+        ]);
+
+        $ids = array_values(array_unique(array_map('intval', $validated['record_ids'])));
+
+        $records = PayrollRecord::query()
+            ->where('payroll_period_id', $period->id)
+            ->whereIn('id', $ids)
+            ->get(['id', 'status']);
+
+        $eligibleIds = $records->where('status', 'approved')->pluck('id')->all();
+        $skipped = $records->count() - count($eligibleIds);
+
+        if ($eligibleIds === []) {
+            return back()->with('error', 'Only approved payroll records can be marked as paid. Approve draft records first.');
+        }
+
+        PayrollRecord::query()
+            ->where('payroll_period_id', $period->id)
+            ->whereIn('id', $eligibleIds)
+            ->update(['status' => 'paid', 'paid_at' => now()]);
+
+        $message = sprintf('Marked %d staff as paid.', count($eligibleIds));
+        if ($skipped > 0) {
+            $message .= sprintf(' %d skipped (already paid or cancelled).', $skipped);
+        }
+
+        return back()->with('success', $message);
+    }
+
     public function markPaid(Request $request, $id)
     {
         $period = PayrollPeriod::findOrFail($id);

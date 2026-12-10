@@ -5,30 +5,39 @@ namespace App\Services\Hr\PayrollExports;
 use App\Models\Bank;
 use App\Models\PayrollPeriod;
 use App\Models\PayrollRecord;
+use App\Support\Xls\XlsCompoundFileRewriter;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 final class ImBankSalaryUploadExport
 {
-    public function export(PayrollPeriod $period, string $disk = 'local'): ExportResult
+    /**
+     * @param  array<int, int>|null  $recordIds  When provided, only these payroll records are exported.
+     */
+    public function export(PayrollPeriod $period, string $disk = 'local', ?array $recordIds = null): ExportResult
     {
         $period->loadMissing(['records.staff.bank', 'records.staff.bankBranch']);
 
         $periodLabel = $this->periodLabel($period);
         $description = $this->salaryDescription($periodLabel);
-        $rows = $this->buildRows($period);
+        $rows = $this->buildRows($period, $recordIds);
+        if ($recordIds !== null && $rows['record_count'] === 0) {
+            throw new \RuntimeException('None of the selected staff can be paid through I&M Bank. Check their payment method and bank account.');
+        }
 
-        $spreadsheet = $this->loadOrCreateSpreadsheet();
-        $sheet = $spreadsheet->getSheetByName('Template') ?? $spreadsheet->getSheet(0);
+        $spreadsheet = $this->createCleanSpreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
 
         $this->writeHeader($sheet, $periodLabel);
-        $this->clearDataRows($sheet);
         $this->writeDataRows($sheet, $rows['items'], $description);
 
-        $filename = sprintf('Salary Upload %s.xls', $periodLabel);
+        $filename = sprintf('Salary Upload %s%s.xls', $periodLabel, $recordIds !== null ? ' - Selected Staff' : '');
         $path = sprintf('payroll/exports/%d/%s', $period->id, $this->safeFilename($filename));
 
         Storage::disk($disk)->makeDirectory(dirname($path));
@@ -36,6 +45,7 @@ final class ImBankSalaryUploadExport
         $writer = \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($spreadsheet, 'Xls');
         $full = Storage::disk($disk)->path($path);
         $writer->save($full);
+        $this->repairXlsContainer($full);
 
         $sha = ExportUtil::sha256ForDiskPath($disk, $path);
 
@@ -56,14 +66,106 @@ final class ImBankSalaryUploadExport
         );
     }
 
-    private function loadOrCreateSpreadsheet(): Spreadsheet
+    /**
+     * Build a clean workbook from scratch matching the official I&M Bank Template layout.
+     * Avoids round-tripping the 1.6 MB bank template through PhpSpreadsheet's BIFF8 writer,
+     * which corrupts legacy Excel records and triggers Office Protected View / recovery warnings.
+     */
+    private function createCleanSpreadsheet(): Spreadsheet
     {
-        $templatePath = (string) config('payroll_exports.imbank_template_path');
-        if (! $templatePath || ! is_file($templatePath)) {
-            throw new \RuntimeException('The I&M Bank salary upload template is not installed.');
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->getDefaultStyle()->getFont()->setName('Calibri')->setSize(11);
+
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Template');
+
+        // Header labels (matching official I&M Salary Upload Template cell coordinates)
+        $sheet->setCellValue('B3', "Salary\nBatch");
+        $sheet->getStyle('B3')->getAlignment()
+            ->setWrapText(true)
+            ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+            ->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('B3')->getFont()->setBold(true)->setSize(12);
+
+        $sheet->setCellValue('C2', 'File Name');
+        $sheet->setCellValue('C3', 'Account to Debit');
+        $sheet->setCellValue('C4', 'Execution Date');
+        $sheet->setCellValue('C5', 'Who to Pay Charges');
+        $sheet->setCellValue('C6', 'Account to Pay Charges');
+
+        $sheet->setCellValue('F3', 'Currency');
+        $sheet->setCellValue('F4', 'Total Amount');
+        $sheet->setCellValue('F5', 'No. of Records');
+
+        $sheet->getStyle('C2:C6')->getFont()->setBold(true);
+        $sheet->getStyle('F3:F5')->getFont()->setBold(true);
+
+        // Table headers on row 8
+        $headers = [
+            'A8' => 'Employee Number',
+            'B8' => 'Employee Name',
+            'C8' => 'Account Number',
+            'D8' => 'Bank Name or Bank Code',
+            'E8' => 'Amount',
+            'F8' => 'Payment Description (Max 50 characters)',
+            'G8' => 'Payment Mode',
+            'H8' => 'Branch Name or Code',
+        ];
+        foreach ($headers as $cell => $label) {
+            $sheet->setCellValue($cell, $label);
         }
 
-        return \PhpOffice\PhpSpreadsheet\IOFactory::load($templatePath);
+        $sheet->getStyle('A8:H8')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => [
+                'fillType' => Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '1F4E78'],
+            ],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                'vertical' => Alignment::VERTICAL_CENTER,
+                'wrapText' => true,
+            ],
+            'borders' => [
+                'allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'BFBFBF']],
+            ],
+        ]);
+        $sheet->getRowDimension(8)->setRowHeight(26);
+
+        $widths = [
+            'A' => 20,
+            'B' => 30,
+            'C' => 20,
+            'D' => 32,
+            'E' => 16,
+            'F' => 36,
+            'G' => 18,
+            'H' => 28,
+        ];
+        foreach ($widths as $col => $width) {
+            $sheet->getColumnDimension($col)->setWidth($width);
+        }
+
+        return $spreadsheet;
+    }
+
+    /**
+     * PhpSpreadsheet's bundled OLE writer produces an inconsistent compound-file FAT for
+     * workbooks larger than 4 KB, which Excel reports as corrupt. Rewrap the BIFF stream
+     * in a spec-correct container so the file opens cleanly.
+     */
+    private function repairXlsContainer(string $fullPath): void
+    {
+        $original = (string) file_get_contents($fullPath);
+        $repaired = XlsCompoundFileRewriter::repair($original);
+
+        if (XlsCompoundFileRewriter::extractWorkbookStream($repaired) === null) {
+            throw new \RuntimeException('Could not build a valid .xls file for this export. Please try again.');
+        }
+
+        if ($repaired !== $original) {
+            file_put_contents($fullPath, $repaired);
+        }
     }
 
     private function writeHeader(Worksheet $sheet, string $periodLabel): void
@@ -88,19 +190,11 @@ final class ImBankSalaryUploadExport
 
         $sheet->setCellValue('G3', (string) config('payroll_exports.imbank_currency', 'KES'));
 
-        // Official template formulas — restore if a previous export overwrote them.
+        // Official template formulas
         $sheet->setCellValue('G4', '=SUM(E9:E65536)');
+        $sheet->getStyle('G4')->getNumberFormat()->setFormatCode('#,##0.00');
         $sheet->setCellValue('G5', '=COUNT(E9:E65536)');
-    }
-
-    private function clearDataRows(Worksheet $sheet): void
-    {
-        $highest = max(50, (int) $sheet->getHighestDataRow());
-        for ($r = 9; $r <= $highest; $r++) {
-            foreach (range('A', 'H') as $col) {
-                $sheet->setCellValue($col.$r, null);
-            }
-        }
+        $sheet->getStyle('G5')->getNumberFormat()->setFormatCode('0');
     }
 
     /**
@@ -114,9 +208,10 @@ final class ImBankSalaryUploadExport
             $sheet->setCellValueExplicit("A{$r}", (string) ($item['employee_number'] ?? ''), DataType::TYPE_STRING);
             $sheet->setCellValue("B{$r}", (string) ($item['employee_name'] ?? ''));
             $sheet->setCellValueExplicit("C{$r}", (string) ($item['account_number'] ?? ''), DataType::TYPE_STRING);
-            // Must match StpBankLIst dropdown exactly, e.g. "EQUITY BANK - 68"
+            // Must match I&M bank format exactly, e.g. "EQUITY BANK - 68"
             $sheet->setCellValue("D{$r}", (string) ($item['bank_name_or_code'] ?? ''));
             $sheet->setCellValue("E{$r}", (float) ($item['amount'] ?? 0));
+            $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0.00');
             $sheet->setCellValue("F{$r}", $description);
             $sheet->setCellValue("G{$r}", (string) ($item['payment_mode'] ?? 'PesaLink'));
             // Branch required for EFT; optional for PesaLink / Within I&M
@@ -144,20 +239,25 @@ final class ImBankSalaryUploadExport
     }
 
     /**
+     * @param  array<int, int>|null  $recordIds
      * @return array{record_count:int,total_amount:float,excluded_mpesa_count:int,excluded_mpesa_total:float,items:array<int,array<string,mixed>>}
      */
-    private function buildRows(PayrollPeriod $period): array
+    private function buildRows(PayrollPeriod $period, ?array $recordIds = null): array
     {
         $items = [];
         $total = 0.0;
         $excludedMpesaCount = 0;
         $excludedMpesaTotal = 0.0;
+        $allowed = $recordIds !== null ? array_flip(array_map('intval', $recordIds)) : null;
 
         foreach ($period->records as $record) {
             if (! $record instanceof PayrollRecord) {
                 continue;
             }
-            if (in_array($record->status, ['cancelled'], true)) {
+            if ($allowed !== null && ! isset($allowed[(int) $record->id])) {
+                continue;
+            }
+            if (! in_array($record->status, ['approved', 'paid'], true)) {
                 continue;
             }
             $staff = $record->staff;

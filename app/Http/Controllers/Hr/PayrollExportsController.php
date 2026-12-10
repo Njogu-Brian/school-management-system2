@@ -11,6 +11,7 @@ use App\Services\Hr\PayrollExports\KraPayeItaxZipExport;
 use App\Services\Hr\PayrollExports\MpesaPayoutCsvExport;
 use App\Services\Hr\PayrollExports\NssfExport;
 use App\Services\Hr\PayrollExports\ShifExport;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -21,11 +22,16 @@ class PayrollExportsController extends Controller
 {
     public function imbank(Request $request, int $periodId)
     {
+        $recordIds = $this->selectedRecordIds($request);
+        if ($recordIds === false) {
+            return $this->noStaffSelected($periodId);
+        }
+
         return $this->downloadExport(
             $request,
             $periodId,
             'imbank_salary_upload',
-            fn (PayrollPeriod $period) => app(ImBankSalaryUploadExport::class)->export($period),
+            fn (PayrollPeriod $period) => app(ImBankSalaryUploadExport::class)->export($period, 'local', $recordIds),
         );
     }
 
@@ -71,12 +77,44 @@ class PayrollExportsController extends Controller
 
     public function mpesa(Request $request, int $periodId)
     {
+        $recordIds = $this->selectedRecordIds($request);
+        if ($recordIds === false) {
+            return $this->noStaffSelected($periodId);
+        }
+
         return $this->downloadExport(
             $request,
             $periodId,
             'mpesa_payout',
-            fn (PayrollPeriod $period) => app(MpesaPayoutCsvExport::class)->export($period),
+            fn (PayrollPeriod $period) => app(MpesaPayoutCsvExport::class)->export($period, 'local', $recordIds),
         );
+    }
+
+    /**
+     * Returns null when the export covers all staff (no selection sent), an array of
+     * selected payroll record IDs, or false when a selection was sent but is empty.
+     *
+     * @return array<int, int>|null|false
+     */
+    private function selectedRecordIds(Request $request): array|null|false
+    {
+        if (! $request->has('record_ids')) {
+            return null;
+        }
+
+        $ids = array_values(array_unique(array_filter(
+            array_map('intval', (array) $request->input('record_ids', [])),
+            fn (int $id) => $id > 0
+        )));
+
+        return $ids === [] ? false : $ids;
+    }
+
+    private function noStaffSelected(int $periodId): RedirectResponse
+    {
+        return redirect()
+            ->route('hr.payroll.periods.show', $periodId)
+            ->with('error', 'Select at least one staff member before exporting.');
     }
 
     /**
@@ -85,6 +123,12 @@ class PayrollExportsController extends Controller
     private function downloadExport(Request $request, int $periodId, string $type, callable $exporter): StreamedResponse|\Illuminate\Http\RedirectResponse
     {
         $period = PayrollPeriod::with('records.staff')->findOrFail($periodId);
+
+        if ($period->records->where('status', 'draft')->isNotEmpty()) {
+            return redirect()
+                ->route('hr.payroll.periods.show', $periodId)
+                ->with('error', 'Approve all draft payroll records before downloading exports.');
+        }
 
         try {
             $result = $exporter($period);

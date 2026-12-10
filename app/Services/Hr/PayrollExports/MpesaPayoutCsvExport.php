@@ -8,15 +8,22 @@ use Illuminate\Support\Facades\Storage;
 
 final class MpesaPayoutCsvExport
 {
-    public function export(PayrollPeriod $period, string $disk = 'local'): ExportResult
+    /**
+     * @param  array<int, int>|null  $recordIds  When provided, only these payroll records are exported.
+     */
+    public function export(PayrollPeriod $period, string $disk = 'local', ?array $recordIds = null): ExportResult
     {
         $period->loadMissing('records.staff');
 
         $items = [];
         $total = 0.0;
+        $allowed = $recordIds !== null ? array_flip(array_map('intval', $recordIds)) : null;
 
         foreach ($period->records as $record) {
-            if (! $record instanceof PayrollRecord || $record->status === 'cancelled') {
+            if (! $record instanceof PayrollRecord || ! in_array($record->status, ['approved', 'paid'], true)) {
+                continue;
+            }
+            if ($allowed !== null && ! isset($allowed[(int) $record->id])) {
                 continue;
             }
             $staff = $record->staff;
@@ -46,7 +53,15 @@ final class MpesaPayoutCsvExport
             $total += $amount;
         }
 
-        $filename = sprintf('MPESA Payout %s.csv', $period->period_name ?? $period->name);
+        if ($recordIds !== null && $items === []) {
+            throw new \RuntimeException('None of the selected staff are paid through M-Pesa. Check their payment method and phone details.');
+        }
+
+        $filename = sprintf(
+            'MPESA Payout %s%s.csv',
+            $period->period_name ?? $period->name,
+            $recordIds !== null ? ' - Selected Staff' : ''
+        );
         $path = sprintf('payroll/exports/%d/%s', $period->id, $this->safeFilename($filename));
 
         Storage::disk($disk)->makeDirectory(dirname($path));
