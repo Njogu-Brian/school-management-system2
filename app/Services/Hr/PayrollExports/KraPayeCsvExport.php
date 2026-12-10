@@ -82,6 +82,9 @@ final class KraPayeCsvExport
 
         return $records
             ->filter(function (PayrollRecord $r) {
+                if ($r->status === 'cancelled') {
+                    return false;
+                }
                 $pin = trim((string) ($r->staff?->kra_pin ?? ''));
 
                 return $pin !== '';

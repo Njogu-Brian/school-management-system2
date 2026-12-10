@@ -16,7 +16,7 @@ final class MpesaPayoutCsvExport
         $total = 0.0;
 
         foreach ($period->records as $record) {
-            if (! $record instanceof PayrollRecord) {
+            if (! $record instanceof PayrollRecord || $record->status === 'cancelled') {
                 continue;
             }
             $staff = $record->staff;

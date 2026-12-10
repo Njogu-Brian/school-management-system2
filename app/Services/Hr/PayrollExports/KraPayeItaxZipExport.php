@@ -91,6 +91,10 @@ final class KraPayeItaxZipExport
 
         return $records
             ->filter(function (PayrollRecord $r) {
+                if ($r->status === 'cancelled') {
+                    return false;
+                }
+
                 return trim((string) ($r->staff?->kra_pin ?? '')) !== '';
             })
             ->sortBy(fn (PayrollRecord $r) => strtoupper((string) ($r->staff?->full_name ?? '')))

@@ -85,11 +85,12 @@ class RecalculatePayrollPeriodCommand extends Command
                 $updated++;
             }
 
-            // Also create slips for active staff missing a live record (e.g. after cancel, or new hires).
+            // Also create slips for active staff who have never had a record in this period (e.g. new hires).
+            // Cancelled slips are intentionally excluded so cancelled staff stay cancelled on recalculate.
             if ($staffFilter === []) {
                 $existingStaffIds = PayrollRecord::where('payroll_period_id', $period->id)
-                    ->whereIn('status', ['draft', 'approved', 'paid'])
                     ->pluck('staff_id')
+                    ->unique()
                     ->all();
 
                 $staffQuery = Staff::with(['statutoryExemptions', 'activeSalaryStructure'])
@@ -110,7 +111,7 @@ class RecalculatePayrollPeriodCommand extends Command
                     $record->staff_id = $member->id;
                     $record->created_by = auth()->id();
                     $record->bonus = 0;
-                    $record->status = 'approved';
+                    $record->status = 'draft';
 
                     $this->rebuildRecord($record, $member, $period, $calc, $ruleset);
                     $record->save();

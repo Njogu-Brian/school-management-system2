@@ -55,7 +55,7 @@ final class NssfExport
     private function buildRows(Collection $records): array
     {
         return $records
-            ->filter(fn (PayrollRecord $r) => (float) $r->nssf_deduction > 0)
+            ->filter(fn (PayrollRecord $r) => $r->status !== 'cancelled' && (float) $r->nssf_deduction > 0)
             ->map(function (PayrollRecord $r) {
                 $staff = $r->staff;
                 $surname = $staff?->last_name ?: null;

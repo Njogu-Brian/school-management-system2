@@ -66,7 +66,7 @@ final class ShifExport
     private function buildRows(Collection $records): array
     {
         return $records
-            ->filter(fn (PayrollRecord $r) => ((float) $r->shif_deduction) > 0)
+            ->filter(fn (PayrollRecord $r) => $r->status !== 'cancelled' && ((float) $r->shif_deduction) > 0)
             ->map(function (PayrollRecord $r) {
                 $staff = $r->staff;
                 $first = $staff?->first_name ?: null;

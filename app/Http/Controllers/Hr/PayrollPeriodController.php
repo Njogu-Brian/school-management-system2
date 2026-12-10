@@ -126,10 +126,9 @@ class PayrollPeriodController extends Controller
                     continue;
                 }
 
-                // Check if record already exists
+                // Check if record already exists (including cancelled — cancelled staff stay excluded)
                 $existingRecord = PayrollRecord::where('payroll_period_id', $period->id)
                     ->where('staff_id', $member->id)
-                    ->whereIn('status', ['draft', 'approved', 'paid'])
                     ->first();
 
                 if ($existingRecord) {
