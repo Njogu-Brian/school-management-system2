@@ -87,7 +87,9 @@
                     <h5 class="mb-0">Payroll Records</h5>
                     <p class="mb-0 text-muted small">
                         @if($selectedPeriodId)
-                            @php($activePeriod = $periods->firstWhere('id', $selectedPeriodId))
+                            @php
+                                $activePeriod = $periods->firstWhere('id', $selectedPeriodId);
+                            @endphp
                             Showing {{ $activePeriod->period_name ?? ('period #'.$selectedPeriodId) }}.
                         @else
                             Showing all periods.
