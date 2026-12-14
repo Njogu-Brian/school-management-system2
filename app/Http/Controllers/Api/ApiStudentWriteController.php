@@ -131,6 +131,8 @@ class ApiStudentWriteController extends Controller
             'knec_assessment_number' => 'nullable|string',
             'kcpe_kjsea_year' => 'nullable|integer|min:1990|max:'.(now()->year + 1),
             'admission_date' => 'nullable|date',
+            'enrollment_year' => 'nullable|integer|min:2020|max:2035',
+            'enrollment_term' => 'nullable|integer|in:1,2,3',
             'confirm_duplicate' => 'sometimes|boolean',
         ]));
 
@@ -228,7 +230,7 @@ class ApiStudentWriteController extends Controller
                     'emergency_contact_name',
                     'residential_area', 'preferred_hospital',
                     'nemis_number', 'knec_assessment_number', 'kcpe_kjsea_year',
-                    'admission_date',
+                    'admission_date', 'enrollment_year', 'enrollment_term',
                 ]), KemisProfile::studentKemisAttributesFromInput($request->all()));
                 if (isset($studentData['gender'])) {
                     $studentData['gender'] = strtolower(trim((string) $studentData['gender']));
@@ -241,6 +243,10 @@ class ApiStudentWriteController extends Controller
                 } else {
                     $studentData['admission_date'] = \Carbon\Carbon::parse($studentData['admission_date'])->toDateString();
                 }
+                $studentData['enrollment_year'] = (int) ($studentData['enrollment_year']
+                    ?? (function_exists('get_current_academic_year') ? (get_current_academic_year() ?? date('Y')) : date('Y')));
+                $studentData['enrollment_term'] = (int) ($studentData['enrollment_term']
+                    ?? (function_exists('get_current_term_number') ? (get_current_term_number() ?? 1) : 1));
 
                 $student = Student::create(array_merge($studentData, [
                     'admission_number' => $admissionNumber,
@@ -343,6 +349,8 @@ class ApiStudentWriteController extends Controller
             'knec_assessment_number' => 'nullable|string',
             'kcpe_kjsea_year' => 'nullable|integer|min:1990|max:'.(now()->year + 1),
             'admission_date' => 'nullable|date',
+            'enrollment_year' => 'nullable|integer|min:2020|max:2035',
+            'enrollment_term' => 'nullable|integer|in:1,2,3',
             'father_phone_country_code' => 'nullable|string|max:8',
             'mother_phone_country_code' => 'nullable|string|max:8',
             'guardian_phone_country_code' => 'nullable|string|max:8',
@@ -394,7 +402,7 @@ class ApiStudentWriteController extends Controller
                     'emergency_contact_name',
                     'residential_area', 'preferred_hospital',
                     'nemis_number', 'knec_assessment_number', 'kcpe_kjsea_year',
-                    'admission_date',
+                    'admission_date', 'enrollment_year', 'enrollment_term',
                 ]), KemisProfile::studentKemisAttributesFromInput($request->all()));
                 if (isset($updateData['gender'])) {
                     $updateData['gender'] = strtolower(trim((string) $updateData['gender']));
@@ -407,6 +415,16 @@ class ApiStudentWriteController extends Controller
                 }
                 if (! empty($updateData['admission_date'])) {
                     $updateData['admission_date'] = \Carbon\Carbon::parse($updateData['admission_date'])->toDateString();
+                }
+                if (array_key_exists('enrollment_year', $updateData) && ($updateData['enrollment_year'] === '' || $updateData['enrollment_year'] === null)) {
+                    $updateData['enrollment_year'] = null;
+                } elseif (! empty($updateData['enrollment_year'])) {
+                    $updateData['enrollment_year'] = (int) $updateData['enrollment_year'];
+                }
+                if (array_key_exists('enrollment_term', $updateData) && ($updateData['enrollment_term'] === '' || $updateData['enrollment_term'] === null)) {
+                    $updateData['enrollment_term'] = null;
+                } elseif (! empty($updateData['enrollment_term'])) {
+                    $updateData['enrollment_term'] = (int) $updateData['enrollment_term'];
                 }
 
                 $dropOffPointLabel = null;

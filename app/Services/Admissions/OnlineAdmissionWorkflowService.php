@@ -258,8 +258,12 @@ class OnlineAdmissionWorkflowService
                 }
             }
 
-            $enrollmentYear = $validated['enrollment_year'] ?? null;
-            $enrollmentTerm = $validated['enrollment_term'] ?? null;
+            $enrollmentYear = $validated['enrollment_year']
+                ?? $admission->enrollment_year
+                ?? (get_current_academic_year() ?? (int) date('Y'));
+            $enrollmentTerm = $validated['enrollment_term']
+                ?? $admission->enrollment_term
+                ?? (get_current_term_number() ?? 1);
 
             $student = Student::create(array_merge([
                 'admission_number' => $admissionNumber,

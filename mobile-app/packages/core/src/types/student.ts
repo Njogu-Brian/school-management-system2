@@ -23,6 +23,7 @@ export interface StudentRecord {
   outstanding_balance?: number | null;
   admission_date?: string | null;
   enrollment_year?: string | number | null;
+  enrollment_term?: string | number | null;
   address?: string | null;
   residential_area?: string | null;
   religion?: string | null;
@@ -207,6 +208,7 @@ export interface StudentDetail extends StudentSummary {
   email: string | null;
   admissionDate: string | null;
   enrollmentYear: string | number | null;
+  enrollmentTerm: string | number | null;
   address: string | null;
   category: string | null;
   nemisNumber: string | null;

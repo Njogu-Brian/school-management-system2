@@ -229,6 +229,7 @@
               <div class="col-md-6"><div class="text-muted small">Gender</div><div class="fw-semibold">{{ $student->gender ? ucfirst($student->gender) : '—' }}</div></div>
               <div class="col-md-6"><div class="text-muted small">Date of Birth</div><div class="fw-semibold">{{ $student->dob ? ($student->dob instanceof \Carbon\Carbon ? $student->dob->toFormattedDateString() : \Carbon\Carbon::parse($student->dob)->toFormattedDateString()) : '—' }}</div></div>
               <div class="col-md-6"><div class="text-muted small">Admission Date</div><div class="fw-semibold">{{ $student->admission_date ? \Carbon\Carbon::parse($student->admission_date)->format('M d, Y') : '—' }}</div></div>
+              <div class="col-md-6"><div class="text-muted small">Joining year / term</div><div class="fw-semibold">{{ $student->enrollment_year ? $student->enrollment_year.' · Term '.($student->enrollment_term ?? '—') : '—' }}</div></div>
               <div class="col-md-6"><div class="text-muted small">Class</div><div class="fw-semibold">{{ $student->classroom->name ?? '—' }}</div></div>
               <div class="col-md-6"><div class="text-muted small">Stream</div><div class="fw-semibold">{{ $student->stream->name ?? '—' }}</div></div>
               <div class="col-md-6"><div class="text-muted small">Category</div><div class="fw-semibold">{{ $student->category->name ?? '—' }}</div></div>

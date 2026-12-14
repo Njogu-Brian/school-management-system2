@@ -197,25 +197,51 @@ class Student extends Model
      */
     public function isNewlyAdmitted(?int $academicYear = null): bool
     {
-        if (!$this->admission_date) {
-            // No admission date - assume existing student
+        // Prefer active academic year, then calendar year
+        if ($academicYear === null) {
+            $academicYear = (int) (function_exists('get_current_academic_year')
+                ? (get_current_academic_year() ?? date('Y'))
+                : date('Y'));
+        }
+
+        // Explicit joining year wins: child joining this academic year is newly admitted
+        if ($this->enrollment_year !== null) {
+            return (int) $this->enrollment_year === (int) $academicYear;
+        }
+
+        if (! $this->admission_date) {
+            // No admission date and no enrollment year - assume existing student
             return false;
         }
-        
-        // If no academic year provided, use current year
-        if ($academicYear === null) {
-            $academicYear = (int) date('Y');
-        }
-        
+
         // Handle both Carbon instance and string
         if ($this->admission_date instanceof \Carbon\Carbon) {
             $admissionYear = (int) $this->admission_date->format('Y');
         } else {
             $admissionYear = (int) date('Y', strtotime($this->admission_date));
         }
-        
-        // Consider student as "new" if admitted in current academic year or later
-        return $admissionYear >= $academicYear;
+
+        // Admitted in this academic year or later
+        if ($admissionYear >= $academicYear) {
+            return true;
+        }
+
+        // Late calendar-year registration (e.g. Dec 2026) for the upcoming academic year
+        // (2027): treat as newly admitted when they have no invoices before that year.
+        if ($admissionYear === ((int) $academicYear - 1)) {
+            return ! \App\Models\Invoice::query()
+                ->where('student_id', $this->id)
+                ->where(function ($q) {
+                    $q->whereNull('reversed_at')
+                        ->where(function ($q2) {
+                            $q2->whereNull('status')->orWhere('status', '<>', 'reversed');
+                        });
+                })
+                ->where('year', '<', $academicYear)
+                ->exists();
+        }
+
+        return false;
     }
 
     /**

@@ -529,6 +529,28 @@
       <label class="form-label">Enrolment date</label>
       <input type="date" name="admission_date" class="form-control" value="{{ old('admission_date', $s->admission_date?->toDateString() ?? '') }}">
     </div>
+    <div class="col-md-3">
+      <label class="form-label">Joining year</label>
+      @php
+        $editJoinYear = (int) old('enrollment_year', $s->enrollment_year ?? (get_current_academic_year() ?? date('Y')));
+        $editJoinYears = range($editJoinYear - 2, $editJoinYear + 2);
+      @endphp
+      <select name="enrollment_year" class="form-select">
+        <option value="">—</option>
+        @foreach($editJoinYears as $y)
+          <option value="{{ $y }}" @selected((int) old('enrollment_year', $s->enrollment_year) === (int) $y)>{{ $y }}</option>
+        @endforeach
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Joining term</label>
+      <select name="enrollment_term" class="form-select">
+        <option value="">—</option>
+        @foreach([1, 2, 3] as $t)
+          <option value="{{ $t }}" @selected((int) old('enrollment_term', $s->enrollment_term) === $t)>Term {{ $t }}</option>
+        @endforeach
+      </select>
+    </div>
     <div class="col-md-6">
       <label class="form-label">Graduation Date</label>
       <input type="date" name="graduation_date" class="form-control" value="{{ old('graduation_date', $s->graduation_date?->toDateString() ?? '') }}">
@@ -560,7 +582,29 @@
     <div class="col-md-6">
       <label class="form-label">Enrolment date</label>
       <input type="date" name="admission_date" class="form-control" value="{{ old('admission_date', today()->toDateString()) }}">
-      <small class="text-muted">Defaults to today if left blank in the app.</small>
+      <small class="text-muted">Date the record was created / admitted.</small>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Joining year <span class="text-danger">*</span></label>
+      @php
+        $defaultJoinYear = (int) (get_current_academic_year() ?? date('Y'));
+        $joinYears = range($defaultJoinYear - 1, $defaultJoinYear + 2);
+      @endphp
+      <select name="enrollment_year" class="form-select" required>
+        @foreach($joinYears as $y)
+          <option value="{{ $y }}" @selected((int) old('enrollment_year', $defaultJoinYear) === (int) $y)>{{ $y }}</option>
+        @endforeach
+      </select>
+      <small class="text-muted">Academic year the child will start.</small>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Joining term <span class="text-danger">*</span></label>
+      <select name="enrollment_term" class="form-select" required>
+        @foreach([1, 2, 3] as $t)
+          <option value="{{ $t }}" @selected((int) old('enrollment_term', get_current_term_number() ?? 1) === $t)>Term {{ $t }}</option>
+        @endforeach
+      </select>
+      <small class="text-muted">Inactive on rosters until this term.</small>
     </div>
   </div>
   @endif

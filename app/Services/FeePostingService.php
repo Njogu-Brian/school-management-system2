@@ -1891,17 +1891,34 @@ class FeePostingService
      */
     public static function chargeFeesForNewStudent(\App\Models\Student $student, ?int $year = null, ?int $term = null): void
     {
+        // Prefer the student's joining year/term when charging at admission
+        if ($year === null && $student->enrollment_year !== null) {
+            $year = (int) $student->enrollment_year;
+        }
+        if ($term === null && $student->enrollment_term !== null) {
+            $term = (int) $student->enrollment_term;
+        }
+
         [$resolvedYear, $resolvedTerm] = TransportFeeService::resolveYearAndTerm($year, $term);
 
         $service = new self();
+        $placement = $service->resolveBillingPlacement($student, $resolvedYear);
         $proposed = $service->getProposedItems($student, $resolvedYear, $resolvedTerm, [
             'year' => $resolvedYear,
             'term' => $resolvedTerm,
             'student_id' => $student->id,
-        ]);
+        ], $placement);
 
-        DB::transaction(function () use ($student, $resolvedYear, $resolvedTerm, $proposed) {
-            $invoice = InvoiceService::ensure($student->id, $resolvedYear, $resolvedTerm);
+        DB::transaction(function () use ($student, $resolvedYear, $resolvedTerm, $proposed, $placement) {
+            $invoice = InvoiceService::ensure($student->id, $resolvedYear, $resolvedTerm, $placement);
+
+            // New-student posting may need to correct a previously wrong billed class
+            if (! empty($placement['classroom_id']) && (int) ($invoice->classroom_id ?? 0) !== (int) $placement['classroom_id']) {
+                $invoice->update([
+                    'classroom_id' => (int) $placement['classroom_id'],
+                    'stream_id' => $placement['stream_id'] ?? null,
+                ]);
+            }
 
             foreach ($proposed as $item) {
                 // Transport is synced below via TransportFeeService::syncInvoice
@@ -1936,6 +1953,24 @@ class FeePostingService
             }
 
             InvoiceService::recalc($invoice);
+
+            // Admission invoices should be visible immediately (not left as drafts)
+            $invoice->refresh();
+            if (! $invoice->published_at) {
+                $invoice->published_at = now();
+                $invoice->published_by = auth()->id();
+                $invoice->save();
+
+                try {
+                    app(\App\Services\ParentAppNotifyService::class)
+                        ->notifyInvoiceGenerated($invoice->fresh(['student']) ?? $invoice);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning(
+                        'New-student invoice publish notify failed: '.$e->getMessage(),
+                        ['invoice_id' => $invoice->id]
+                    );
+                }
+            }
         });
     }
 }

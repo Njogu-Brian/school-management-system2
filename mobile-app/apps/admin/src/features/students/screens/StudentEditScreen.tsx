@@ -67,6 +67,8 @@ export const StudentEditScreen: React.FC<Props> = ({ route, navigation }) => {
   const [emergencyName, setEmergencyName] = useState('');
   const [emergencyPhone, setEmergencyPhone] = useState('');
   const [admissionDate, setAdmissionDate] = useState('');
+  const [enrollmentYear, setEnrollmentYear] = useState('');
+  const [enrollmentTerm, setEnrollmentTerm] = useState<number | null>(null);
   const [father, setFather] = useState<KemisParentSlotValues>(emptyKemisParentSlotValues());
   const [mother, setMother] = useState<KemisParentSlotValues>(emptyKemisParentSlotValues());
   const [guardian, setGuardian] = useState<KemisParentSlotValues>(emptyKemisParentSlotValues());
@@ -101,6 +103,8 @@ export const StudentEditScreen: React.FC<Props> = ({ route, navigation }) => {
       setEmergencyName(s.emergency_contact_name ?? '');
       setEmergencyPhone(s.emergency_contact_phone ?? '');
       setAdmissionDate((s.admission_date ?? s.created_at ?? '').slice(0, 10));
+      setEnrollmentYear(s.enrollment_year != null ? String(s.enrollment_year) : '');
+      setEnrollmentTerm(s.enrollment_term != null ? Number(s.enrollment_term) : null);
       const p = s.parent as Record<string, unknown> | null | undefined;
       setFather(kemisParentSlotFromApi(p, 'father'));
       setMother(kemisParentSlotFromApi(p, 'mother'));
@@ -146,6 +150,8 @@ export const StudentEditScreen: React.FC<Props> = ({ route, navigation }) => {
         emergency_contact_name: emergencyName.trim() || null,
         emergency_contact_phone: emergencyPhone.trim() || null,
         admission_date: admissionDate,
+        enrollment_year: enrollmentYear.trim() ? Number(enrollmentYear.trim()) : null,
+        enrollment_term: enrollmentTerm,
         guardian_relationship: guardianRelationship.trim() || null,
         marital_status: maritalStatus || null,
         school_notifications_muted_parent: muteParent || null,
@@ -211,6 +217,12 @@ export const StudentEditScreen: React.FC<Props> = ({ route, navigation }) => {
         <TextField label="KNEC assessment / KCPE index" value={knecNumber} onChangeText={setKnecNumber} />
         <TextField label="KCPE / KJSEA year" value={kcpeKjseaYear} onChangeText={setKcpeKjseaYear} keyboardType="number-pad" />
         <TextField label="Admission date (YYYY-MM-DD)" value={admissionDate} onChangeText={setAdmissionDate} />
+        <TextField label="Joining year" value={enrollmentYear} onChangeText={setEnrollmentYear} keyboardType="number-pad" />
+        <FilterChipRow label="Joining term">
+          {[1, 2, 3].map((t) => (
+            <FilterChip key={t} label={`Term ${t}`} active={enrollmentTerm === t} onPress={() => setEnrollmentTerm(t)} />
+          ))}
+        </FilterChipRow>
 
         <SectionTitle label="Birth & registration (KEMIS)" palette={palette} typography={typography} spacing={spacing} />
         <KemisLearnerFields values={kemisLearner} onChange={setKemisLearner} options={kemisOptions} />

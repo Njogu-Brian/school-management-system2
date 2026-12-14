@@ -52,7 +52,8 @@ class ApiAttendanceController extends Controller
 
         $studentQuery = Student::where('classroom_id', $classId)
             ->where('archive', 0)
-            ->where('is_alumni', false);
+            ->where('is_alumni', false)
+            ->activeForCurrentTerm();
         if ($streamId !== null) {
             $studentQuery->where('stream_id', $streamId);
         }
@@ -129,7 +130,8 @@ class ApiAttendanceController extends Controller
 
         $studentQuery = Student::query()
             ->where('archive', 0)
-            ->where('is_alumni', false);
+            ->where('is_alumni', false)
+            ->activeForCurrentTerm();
 
         if ($request->filled('classroom_id')) {
             $studentQuery->where('classroom_id', (int) $request->classroom_id);
@@ -251,7 +253,8 @@ class ApiAttendanceController extends Controller
         $studentQuery = Student::query()
             ->with(['classroom', 'stream'])
             ->where('archive', 0)
-            ->where('is_alumni', false);
+            ->where('is_alumni', false)
+            ->activeForCurrentTerm();
 
         if ($request->filled('classroom_id')) {
             $studentQuery->where('classroom_id', (int) $request->classroom_id);

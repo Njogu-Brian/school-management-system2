@@ -528,6 +528,7 @@ class ApiStudentController extends Controller
             'blood_group' => $blood,
             'admission_date' => $s->admission_date ? $s->admission_date->format('Y-m-d') : null,
             'enrollment_year' => $s->enrollment_year ?? null,
+            'enrollment_term' => $s->enrollment_term ?? null,
             'fee_status' => $feeInfo['status'],
             'outstanding_balance' => ($user && $user->canViewStudentFeeAmounts()) ? $feeInfo['balance'] : null,
             'parent' => $parent ? [

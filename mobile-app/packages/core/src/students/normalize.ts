@@ -41,6 +41,7 @@ export function toStudentDetail(raw: StudentRecord, gradeLevel?: number | string
     email: raw.email ?? null,
     admissionDate: raw.admission_date ?? null,
     enrollmentYear: raw.enrollment_year ?? null,
+    enrollmentTerm: raw.enrollment_term ?? null,
     address: raw.address ?? raw.residential_area ?? null,
     category: raw.category ?? null,
     nemisNumber: raw.nemis_number ?? null,

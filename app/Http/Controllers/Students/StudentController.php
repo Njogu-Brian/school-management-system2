@@ -514,6 +514,8 @@ class StudentController extends Controller
                 'learning_disabilities' => 'nullable|string',
                 'status' => 'nullable|in:active,inactive,graduated,transferred,expelled,suspended',
                 'admission_date' => 'nullable|date',
+                'enrollment_year' => 'required|integer|min:2020|max:2035',
+                'enrollment_term' => 'required|integer|in:1,2,3',
             ]));
 
             // Require stream if classroom has streams (primary + pivot)
@@ -719,7 +721,7 @@ class StudentController extends Controller
                 'allergies', 'chronic_conditions',
                 'previous_schools', 'transfer_reason', 'has_special_needs',
                 'special_needs_description', 'learning_disabilities',
-                'status', 'admission_date'
+                'status', 'admission_date', 'enrollment_year', 'enrollment_term',
             ]);
             $studentData = $this->applyKemisStudentFields($studentData, $request);
             
@@ -742,6 +744,8 @@ class StudentController extends Controller
             } else {
                 $studentData['admission_date'] = \Carbon\Carbon::parse($studentData['admission_date'])->toDateString();
             }
+            $studentData['enrollment_year'] = (int) ($studentData['enrollment_year'] ?? (get_current_academic_year() ?? date('Y')));
+            $studentData['enrollment_term'] = (int) ($studentData['enrollment_term'] ?? (get_current_term_number() ?? 1));
 
             $emergencyPhone = $this->formatPhoneWithCode(
                 $request->emergency_contact_phone,
@@ -948,6 +952,8 @@ class StudentController extends Controller
             'learning_disabilities' => 'nullable|string',
             'status' => 'nullable|in:active,inactive,graduated,transferred,expelled,suspended',
             'admission_date' => 'required|date',
+            'enrollment_year' => 'nullable|integer|min:2020|max:2035',
+            'enrollment_term' => 'nullable|integer|in:1,2,3',
             'graduation_date' => 'nullable|date',
             'transfer_date' => 'nullable|date',
             'transfer_to_school' => 'nullable|string|max:255',
@@ -1018,10 +1024,21 @@ class StudentController extends Controller
             'allergies', 'chronic_conditions',
             'previous_schools', 'transfer_reason', 'has_special_needs',
             'special_needs_description', 'learning_disabilities',
-            'status', 'admission_date', 'graduation_date', 'transfer_date',
+            'status', 'admission_date', 'enrollment_year', 'enrollment_term',
+            'graduation_date', 'transfer_date',
             'transfer_to_school', 'status_change_reason', 'is_readmission'
         ]);
         $updateData = $this->applyKemisStudentFields($updateData, $request);
+        if (array_key_exists('enrollment_year', $updateData) && ($updateData['enrollment_year'] === '' || $updateData['enrollment_year'] === null)) {
+            $updateData['enrollment_year'] = null;
+        } elseif (! empty($updateData['enrollment_year'])) {
+            $updateData['enrollment_year'] = (int) $updateData['enrollment_year'];
+        }
+        if (array_key_exists('enrollment_term', $updateData) && ($updateData['enrollment_term'] === '' || $updateData['enrollment_term'] === null)) {
+            $updateData['enrollment_term'] = null;
+        } elseif (! empty($updateData['enrollment_term'])) {
+            $updateData['enrollment_term'] = (int) $updateData['enrollment_term'];
+        }
 
         if (!$incomingCategoryId || $incomingCategoryId <= 0) {
             unset($updateData['category_id']);

@@ -117,6 +117,24 @@ class StudentPlacementService
             );
         }
 
+        // New joiners already assigned to the class they will join in $year must bill
+        // that class — do not promote them one more hop (PP1 -> PP2, G2 -> G3, etc.).
+        if ($this->isJoiningInYear($student, $year) && $student->classroom_id) {
+            $student->loadMissing('classroom');
+            $classroom = $student->classroom
+                ?: Classroom::withoutGlobalScope('offered')->find($student->classroom_id);
+
+            if ($classroom) {
+                return [
+                    'classroom_id' => (int) $classroom->id,
+                    'stream_id' => $student->stream_id ? (int) $student->stream_id : null,
+                    'classroom_name' => (string) $classroom->name,
+                    'source' => 'enrollment_join_class',
+                    'used_next_class' => false,
+                ];
+            }
+        }
+
         $pending = $this->latestScheduledPromotion($student);
         if ($pending && $pending->next_classroom_id) {
             $next = Classroom::withoutGlobalScope('offered')->find($pending->next_classroom_id);
@@ -160,6 +178,19 @@ class StudentPlacementService
             'source' => 'next_of_current_year_base',
             'used_next_class' => true,
         ];
+    }
+
+    /**
+     * True when this student is joining (newly admitted) in the given billing year,
+     * so future-year fee posting must use their assigned classroom as-is.
+     */
+    public function isJoiningInYear(Student $student, int $year): bool
+    {
+        if ($student->enrollment_year !== null) {
+            return (int) $student->enrollment_year === (int) $year;
+        }
+
+        return $student->isNewlyAdmitted($year);
     }
 
     /**
