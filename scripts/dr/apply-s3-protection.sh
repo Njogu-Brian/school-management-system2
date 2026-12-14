@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Show, or apply, S3 Versioning and lifecycle rules for the disaster-recovery
-# tier prefixes only. The existing hourly objects under private/backups/mysql/
-# are not covered by these rules.
+# tier prefixes, plus flat hourly dumps named backup_mysql_* under the mysql
+# prefix (legacy layout that is not under frequent/daily/weekly/monthly/).
 # Default is a dry run. Applying also requires CONFIRM_BUCKET_CHANGE=yes.
 # This file is not applied by the repository tests.
 # Object Lock is not enabled unless ENABLE_OBJECT_LOCK=1 is also set.
@@ -43,6 +43,7 @@ trap 'rm -f "$LIFECYCLE"' EXIT
 cat > "$LIFECYCLE" <<EOF
 {
   "Rules": [
+    {"ID": "expire-flat-mysql-dumps", "Filter": {"Prefix": "${PREFIX}/backup_mysql_"}, "Status": "Enabled", "Expiration": {"Days": 14}, "NoncurrentVersionExpiration": {"NoncurrentDays": 7}},
     {"ID": "expire-frequent-dumps", "Filter": {"Prefix": "${PREFIX}/frequent/"}, "Status": "Enabled", "Expiration": {"Days": 2}, "NoncurrentVersionExpiration": {"NoncurrentDays": 1}},
     {"ID": "expire-daily-dumps", "Filter": {"Prefix": "${PREFIX}/daily/"}, "Status": "Enabled", "Expiration": {"Days": 30}, "NoncurrentVersionExpiration": {"NoncurrentDays": 7}},
     {"ID": "expire-weekly-dumps", "Filter": {"Prefix": "${PREFIX}/weekly/"}, "Status": "Enabled", "Expiration": {"Days": 84}, "NoncurrentVersionExpiration": {"NoncurrentDays": 7}},

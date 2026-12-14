@@ -1,6 +1,13 @@
 {
   "Rules": [
     {
+      "ID": "expire-flat-mysql-dumps",
+      "Filter": { "Prefix": "private/backups/mysql/backup_mysql_" },
+      "Status": "Enabled",
+      "Expiration": { "Days": 14 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 7 }
+    },
+    {
       "ID": "expire-frequent-dumps",
       "Filter": { "Prefix": "private/backups/mysql/frequent/" },
       "Status": "Enabled",
